@@ -1,0 +1,242 @@
+﻿/* HUD and controls for the playable chapters. */
+.game[data-mode="play"] {
+  --play-gold: #e8c48e;
+  --play-ink: #182923;
+  --play-edge: #ac8d607a;
+}
+.game[data-mode="play"][data-scene="river"] { --play-ink: #27383e; --play-gold: #dfedc1; }
+.game[data-mode="play"][data-scene="grove"] { --play-ink: #28213e; --play-gold: #e1c5a2; }
+.game[data-mode="play"][data-scene="ruins"] { --play-ink: #372421; --play-gold: #ffcf99; }
+.game[data-mode="play"][data-scene="castle"] { --play-ink: #1d2c38; --play-gold: #d7daba; }
+.game[data-mode="play"][data-scene="arena"] { --play-ink: #362134; --play-gold: #f1b2a0; }
+.game[data-mode="play"][data-scene="prison"] { --play-ink: #262c38; --play-gold: #ffe0ad; }
+
+.game[data-mode="play"] #world::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 40px #08101448;
+}
+.game[data-mode="play"] #hud {
+  z-index: 1;
+  padding: 10px;
+  background: linear-gradient(#121a19a8, transparent);
+}
+.game[data-mode="play"] #hud > div,
+.game[data-mode="play"] #inventory,
+.game[data-mode="play"] #objective {
+  border: 1px solid var(--play-edge);
+  background-color: var(--play-ink);
+  background-image: linear-gradient(135deg, var(--play-ink), color-mix(in srgb, var(--play-ink), #0e1517 25%));
+  box-shadow: 0 2px #10171990, inset 0 1px #fff1ce19;
+}
+.game[data-mode="play"] #hud > div {
+  padding: 7px 11px 8px;
+  border-radius: 4px 10px 4px 10px;
+}
+.game[data-mode="play"] #health { gap: 4px; }
+.game[data-mode="play"] #health span {
+  width: 16px;
+  height: 15px;
+  color: transparent;
+  font-size: 0;
+  clip-path: polygon(0 20%, 12% 20%, 12% 7%, 36% 7%, 36% 20%, 50% 20%, 50% 7%, 86% 7%, 86% 20%, 100% 20%, 100% 52%, 50% 100%, 0 52%);
+  background: linear-gradient(160deg, #ffd0af 0 18%, #ff7c81 19% 54%, #d44567 55%);
+}
+.game[data-mode="play"] #health .lost { background: linear-gradient(#79565d, #493742); }
+.game[data-mode="play"] #area {
+  margin-top: 6px;
+  font: 700 clamp(12px, 3.2vw, 16px)/1.2 Georgia, serif;
+  color: var(--play-gold);
+  text-shadow: 0 1px #101719;
+}
+.game[data-mode="play"] #inventory {
+  padding: 5px 8px;
+  border-radius: 7px 3px 7px 3px;
+  color: var(--play-gold);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.game[data-mode="play"] #inventory:empty { display: none; }
+.game[data-mode="play"] #objective,
+.game[data-mode="play"] #prompt { z-index: 1; }
+.game[data-mode="play"] #objective {
+  border-radius: 4px 10px 4px 10px;
+  padding: 7px 12px;
+  color: #fff4d5;
+}
+.game[data-mode="play"] #prompt {
+  bottom: 61px;
+  border: 1px solid #fff1c9;
+  background: linear-gradient(#f0d498, #d4a56e);
+  box-shadow: 0 3px #372d2469;
+  color: #342920;
+}
+.game[data-mode="play"] #controls {
+  border-color: var(--play-edge);
+  background-color: var(--play-ink);
+  background-image: radial-gradient(ellipse at 46% 0%, color-mix(in srgb, var(--play-ink), #78824e 20%), var(--play-ink) 85%);
+  box-shadow: inset 0 2px #fff1ce10;
+}
+.game[data-mode="play"] .dpad button {
+  border-color: #9f865f;
+  background: linear-gradient(#596457, #2a3934 75%);
+  box-shadow: 0 3px #101914, inset 0 1px #ffeecc52;
+  color: #ffebb7;
+}
+.game[data-mode="play"] .dpad::before {
+  border: 1px solid #9f865f;
+  background: radial-gradient(circle, #c5ab74 0 13%, #4f6656 16% 47%, #20312b 50%);
+}
+.game[data-mode="play"] .actions button {
+  border-color: var(--play-gold);
+  color: #fff0c9;
+  text-shadow: 0 1px 2px #1c2523;
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  .game[data-mode="play"] #hud { padding: max(8px, env(safe-area-inset-top)) 8px 13px; }
+  .game[data-mode="play"] #inventory { margin-top: 43px; }
+  .game[data-mode="play"] .actions #interact { background: radial-gradient(ellipse at 44% 20%, #6a937b, #213e37 83%); }
+  .game[data-mode="play"] .actions #attack { background: radial-gradient(ellipse at 44% 20%, #bd7251, #70283d 78%); }
+}
+@media (orientation: landscape) and (pointer: coarse) {
+  .game[data-mode="play"] #controls { background: transparent; box-shadow: none; }
+}
+
+.conversation-overlay {
+  padding: 0;
+  background: linear-gradient(transparent 25%, #17182164 61%, #14151c 100%);
+}
+.conversation {
+  width: min(100%, 900px);
+  margin-inline: auto;
+  position: relative;
+  padding: 0 19% 13px;
+}
+.conversation-cast {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.conversation-portrait {
+  width: 26%;
+  height: min(245px, 52dvh);
+  object-fit: contain;
+  object-position: center bottom;
+  filter: brightness(.65) drop-shadow(0 5px 6px #101019c9);
+}
+.conversation-portrait.speaking { filter: drop-shadow(0 5px 6px #101019c9); }
+.conversation-portrait[data-character="albus"] { transform: scaleX(-1); }
+.conversation .speech {
+  color: #fff4dc;
+  padding: 12px 14px 13px;
+  background: linear-gradient(135deg, #32303cfa, #191e29fa);
+  border: 1px solid #a78058;
+  border-radius: 7px;
+  box-shadow: 0 5px #14121bb0, inset 0 1px #ffdea829;
+}
+.conversation .speech::before { display: none; }
+.conversation .speaker { color: #f2ce94; }
+.conversation .speech-line { line-height: 1.35; }
+.conversation .speech button { color: #231e27; background: #e3b975; }
+.conversation .speech button.secondary { color: #f5e1bd; background: #343140; }
+.speech-actions .dialogue-next {
+  justify-self: end;
+  grid-column: 1 / -1;
+  min-width: 48px;
+  padding: 0 12px;
+  border-radius: 50%;
+  font: bold 24px/1 Georgia, serif;
+}
+.ending-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.souvenir-list { display: grid; gap: 6px; padding: 0; margin: 12px 0; list-style: none; text-align: left; }
+.souvenir-list li { display: flex; gap: 10px; align-items: center; padding: 6px 10px; border: 1px solid #bd9e6250; border-radius: 5px; }
+.souvenir-list li > span { font-size: 20px; min-width: 24px; text-align: center; color: #e9cf9c; }
+.souvenir-list small { display: block; color: #dbd7bd; }
+.actions { position: relative; }
+.game[data-mode="play"] .actions #equip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 5px);
+  width: max-content;
+  min-height: 34px;
+  height: auto;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border-color: #b99b67;
+  background: #253b33;
+  font-size: 11px;
+  white-space: nowrap;
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  .conversation { padding: 0 9px 11px; }
+  .conversation-cast { position: relative; }
+  .conversation-portrait { width: 36%; height: min(148px, 24dvh); }
+  .conversation .speech { margin-top: -9px; }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .game {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100dvh;
+    padding: 0;
+  }
+  .masthead {
+    position: absolute;
+    z-index: 4;
+    inset: max(5px, env(safe-area-inset-top)) max(7px, env(safe-area-inset-right)) auto auto;
+    min-height: 0;
+    pointer-events: none;
+  }
+  .masthead .wordmark { display: none; }
+  .masthead button { min-height: 36px; pointer-events: auto; background: #182923db; }
+  #world { flex: 1; min-height: 0; border: 0; border-radius: 0; aspect-ratio: auto; box-shadow: none; }
+  .game[data-mode="play"] #controls {
+    position: absolute;
+    inset: auto max(9px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(9px, env(safe-area-inset-left));
+    z-index: 3;
+    min-height: 0;
+    padding: 0;
+    align-items: end;
+    background: transparent;
+    box-shadow: none;
+    pointer-events: none;
+  }
+  #controls button { pointer-events: auto; }
+  #controls .keyboard { display: none; }
+  #controls .dpad { display: grid; grid-template: repeat(3, 38px) / repeat(3, 40px); gap: 1px; }
+  #controls .actions button:not(#equip) { width: 51px; height: 51px; padding: 0; border-radius: 50%; font-size: 10px; }
+  #controls .actions strong { display: block; font-size: 21px; }
+  .game[data-mode="play"] #inventory { margin-top: 37px; }
+  .game[data-mode="play"] #objective { max-width: calc(100% - 276px); }
+  .game[data-mode="play"] #prompt { bottom: 58px; }
+  .prologue-picture { inset: 0 43% 0 0; background: #25232a; }
+  .prologue-picture::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#15182342, #12172382), var(--slide-art) center / cover;
+    filter: blur(12px);
+    transform: scale(1.08);
+  }
+  .prologue-picture img { position: relative; object-fit: contain; }
+  .prologue-footer {
+    inset: 0 0 0 55%;
+    align-content: center;
+    gap: 13px;
+    padding: 42px max(12px, env(safe-area-inset-right)) 14px 15px;
+    background: linear-gradient(90deg, #15182008 0%, #151823 16%);
+  }
+  .prologue-narration > p { font-size: clamp(16px, 3dvh, 21px); }
+  .prologue-skip { min-height: 36px; left: max(8px, env(safe-area-inset-left)); }
+  .conversation-portrait { height: min(200px, 48dvh); }
+  .conversation .speech-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr)); }
+}

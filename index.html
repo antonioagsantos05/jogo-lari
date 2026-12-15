@@ -1,0 +1,53 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111b19">
+  <title>The Legend of Lari</title>
+  <link rel="stylesheet" href="css/game.css">
+  <link rel="stylesheet" href="css/play.css">
+</head>
+<body>
+  <main class="game">
+    <header class="masthead">
+      <span class="wordmark">The Legend of Lari</span>
+      <button id="music" class="quiet" type="button" aria-pressed="true">♫ Som ligado</button>
+    </header>
+    <section id="world" aria-label="Área do jogo">
+      <canvas width="320" height="208" aria-hidden="true"></canvas>
+      <div id="hud" hidden>
+        <div><div id="health" role="img"></div><div id="area"></div></div>
+        <span id="inventory" aria-live="polite"></span>
+      </div>
+      <div id="panel" class="overlay" hidden></div>
+      <div id="veil" aria-hidden="true"></div>
+    </section>
+    <section id="controls" aria-label="Controles" hidden>
+      <div class="dpad">
+        <button type="button" data-key="up" aria-label="Cima">▲</button>
+        <button type="button" data-key="left" aria-label="Esquerda">◀</button>
+        <button type="button" data-key="right" aria-label="Direita">▶</button>
+        <button type="button" data-key="down" aria-label="Baixo">▼</button>
+      </div>
+      <div class="actions">
+        <button id="interact" type="button"><strong>B</strong><span id="interact-label">Interagir</span></button>
+        <button id="attack" type="button"><strong>A</strong><span id="attack-label">Espada</span></button>
+        <button id="equip" type="button" hidden aria-label="Trocar arma" aria-pressed="false">↻ Arco</button>
+      </div>
+    </section>
+  </main>
+  <script src="js/vendor/phaser.min.js"></script>
+  <script src="js/vendor/astar.js"></script>
+  <script src="js/music-data.js"></script>
+  <script src="js/quiz.js"></script>
+  <script src="maps/chapters.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/scenery.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/prologue.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/engine.js"></script>
+</body>
+</html>
