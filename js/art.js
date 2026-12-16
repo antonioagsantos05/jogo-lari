@@ -16,7 +16,15 @@ const art = (() => {
   const crystalSheet = new Image();
   crystalSheet.src = 'assets/scenery/cristais.webp';
   const pushSheet = new Image();
-  pushSheet.src = 'assets/scenery/lari-empurrando.webp';
+  pushSheet.src = 'assets/scenery/lari-empurrando-v2.webp';
+  const bowSheet = new Image();
+  bowSheet.src = 'assets/scenery/lari-arco.webp';
+  const props = {};
+  for (const name of ['placas-jogo', 'bloco-pedra', 'alvos-arco', 'chave-cela', 'bau-arco', 'potes-arena', 'chamas-sombra']) {
+    const sheet = new Image();
+    sheet.src = 'assets/scenery/' + name + '.webp';
+    props[name] = sheet;
+  }
   const companionsSheet = new Image();
   companionsSheet.src = 'assets/scenery/companheiros-sprites.webp';
   const monstersSheet = new Image();
@@ -94,9 +102,7 @@ const art = (() => {
     const {swing, moving, push} = character;
     const drawingBow = weapon === 'bow' && character.shotCooldown > .2 && !character.air && !character.dodge && !push;
     const facing = drawingBow ? character.bowFacing : character.facing;
-    const progress = push ? push.time / .28 : 0;
-    const x = character.x + (push ? progress * facing.x * 16 : 0);
-    const y = character.y + (push ? progress * facing.y * 16 : 0);
+    const {x, y} = push ? pushPosition(push) : character;
     const ready = swing && swing.time < swing.windup;
     const lean = swing ? ready ? -2 : 3 * (1 - swing.time / swing.end) : 0;
     const side = Math.abs(facing.x) > .58;
@@ -107,12 +113,12 @@ const art = (() => {
     oval(x, y, 8, 3, '#13241f78');
     const renderX = Math.round(x + facing.x * lean);
     const renderY = Math.round(y + facing.y * lean + Number(ready) - pose - character.air);
-    if (push && frame(pushSheet, 40, col, Number(progress > .48), renderX, renderY, flip)) return;
+    if (push && frame(pushSheet, 40, col, Number(pushProgress(push) > .42), renderX, renderY + pose, flip)) return;
     if (character.dodge > 0) {
       const rotation = Math.PI * 2 * (1 - character.dodge / .17);
       if (frame(actionSheet, 40, col, 0, renderX, renderY - 2, flip, rotation)) return;
     }
-    if (drawingBow && side && frame(actionSheet, 40, col, 1, renderX, renderY + pose, flip)) return;
+    if (drawingBow && frame(bowSheet, 40, col, Number(!character.bowShot), renderX, renderY + pose, flip)) return;
     if (swing && frame(swordSheet, 40, col, Number(!ready), renderX, renderY, flip)) return;
     if (!frame(heroSheet, 32, col, pose, renderX, renderY, flip)) {
       sprite('lari', renderX, renderY + 1, 21, 25, flip);
@@ -223,7 +229,7 @@ const art = (() => {
     if (lit) box(x - 2, y - 18, 4, 7, '#ffcf76');
   }
 
-  function sluice(x, y, low) {
+  function sluice(x, y, low, time) {
     oval(x, y, 12, 5, '#21232f7d');
     if (!frame(sluiceSheet, 32, 0, 0, x, y)) {
       box(x - 7, y - 12, 14, 12, '#59606d');
@@ -231,6 +237,10 @@ const art = (() => {
       oval(x, y - 13, 3, 3, '#454353');
     }
     box(x + 6, y - 6, 2, 2, low ? '#a3e7c1' : '#82bbec');
+    if (time !== undefined) {
+      const angle = time * 10 * (low ? 1 : -1);
+      box(x + Math.cos(angle) * 6, y - 17 + Math.sin(angle) * 5, 2, 2, '#fff0c3');
+    }
   }
 
   function sluiceGate(x, y, open) {
@@ -388,9 +398,11 @@ const art = (() => {
   }
 
   function runeStone({x, y, order}, progress) {
-    box(x - 24, y - 14, 48, 18, '#494553');
-    box(x - 23, y - 13, 46, 13, '#777381');
-    box(x - 21, y - 12, 42, 1, '#bbac94');
+    if (!frame(props['placas-jogo'], 56, 1, 0, x, y)) {
+      box(x - 24, y - 14, 48, 18, '#494553');
+      box(x - 23, y - 13, 46, 13, '#777381');
+      box(x - 21, y - 12, 42, 1, '#bbac94');
+    }
     order.forEach((index, step) => runeGlyph(x + (step - 1) * 14, y - 6, index, step < progress));
   }
 
@@ -419,7 +431,9 @@ const art = (() => {
   function bonusChest(x, y, open, time, equipment) {
     const gold = equipment ? '#83d6bc' : '#e9b56f';
     oval(x, y + 1, 11, 4, '#111b28a3');
-    if (frame(chestSheet, 32, Number(open), Number(equipment), x, y)) {
+    const sheet = equipment ? props['bau-arco'] : chestSheet;
+    if (frame(sheet, 32, Number(open), 0, x, y) ||
+      (equipment && frame(chestSheet, 32, Number(open), 1, x, y))) {
       if (!open && Math.sin(time * 5 + x) > .5) {
         box(x + 7, y - 19, 1, 5, '#ffeeaa');
         box(x + 5, y - 17, 5, 1, '#ffeeaa');
@@ -473,6 +487,7 @@ const art = (() => {
   }
 
   function key(x, y, time) {
+    if (frame(props['chave-cela'], 24, 0, 0, x, y - 3 + Math.round(Math.sin(time * 7)))) return;
     const glint = Math.sin(time * 7) > 0 ? '#ffe9a2' : '#e6b45e';
     box(x - 4, y - 5, 5, 5, glint);
     box(x - 3, y - 4, 3, 3, '#534054');
@@ -492,12 +507,13 @@ const art = (() => {
 
   function arrowTarget({x, y, active}, time) {
     oval(x, y + 4, 9, 4, '#192c3688');
+    if (active) oval(x, y - 6, 12 + Math.sin(time * 4) * 2, 9, '#ffd16b28');
+    if (frame(props['alvos-arco'], 32, Number(active), 0, x, y)) return;
     box(x - 2, y - 5, 4, 10, '#65473e');
     box(x - 7, y - 12, 14, 12, '#382b34');
     box(x - 6, y - 11, 12, 10, active ? '#e3b56a' : '#9b7055');
     box(x - 4, y - 9, 8, 6, active ? '#ffdd85' : '#342d39');
     box(x - 2, y - 8, 4, 4, active ? '#fff6cd' : '#ecd199');
-    if (active) oval(x, y - 6, 12 + Math.sin(time * 4) * 2, 9, '#ffd16b28');
   }
 
   function dig({x, y, active}, time) {
@@ -531,6 +547,10 @@ const art = (() => {
   }
 
   function plate(x, y, pressed) {
+    if (frame(props['placas-jogo'], 56, 2, 0, x, y + (pressed ? 4 : 3))) {
+      if (pressed) oval(x, y - 2, 6, 4, '#a2f7a0ad');
+      return;
+    }
     box(x - 7, y - 6, 14, 13, '#32384a');
     box(x - 6, y - 5, 12, 10, pressed ? '#588a79' : '#948166');
     box(x - 4, y - 3, 8, 6, pressed ? '#a5eab2' : '#dfc68d');
@@ -539,6 +559,7 @@ const art = (() => {
 
   function block(x, y) {
     oval(x, y + 3, 9, 4, '#19222aa0');
+    if (frame(props['bloco-pedra'], 24, 0, 0, x, y + 3)) return;
     box(x - 8, y - 9, 16, 15, '#363648');
     box(x - 7, y - 10, 14, 8, '#b4a18b');
     box(x - 7, y - 3, 14, 8, '#6c676a');
@@ -684,9 +705,25 @@ const art = (() => {
       return;
     }
     if (phase === 'warn' || phase === 'burst') {
-      oval(monster.target.x, monster.target.y, 38, 38,
-        phase === 'warn' ? '#f248716e' : '#f8a0caad');
-      oval(monster.target.x, monster.target.y, 3, 3, '#ffd29b');
+      const {x: targetX, y: targetY} = monster.target;
+      if (phase === 'warn') {
+        ctx.strokeStyle = '#e4a6ff';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        ctx.arc(targetX, targetY, 38, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (const [dx, dy] of [[-14,0],[0,14],[14,0],[0,-14]]) shadowSpark(targetX + dx, targetY + dy, time);
+      } else {
+        oval(targetX, targetY, 38, 38, '#7d40ad48');
+        for (const [dx, dy] of [[0,-22],[-22,-9],[22,-6],[-11,11],[11,10],[0,27]]) {
+          const x = targetX + dx;
+          const y = targetY + dy;
+          const pose = Math.floor(time * 14 + dx) % 2 === 0 ? 0 : 1;
+          if (!frame(props['chamas-sombra'], 36, pose, 0, x, y + 5)) shadowSpark(x, y - 5, time);
+        }
+      }
     }
     oval(x, y + 1, 21, 7, '#1913269e');
     const pose = Number(exposed) + (monster.flash > 0 ? 2 : 0);
@@ -785,13 +822,30 @@ const art = (() => {
   }
 
   function sign(x, y) {
+    if (frame(props['placas-jogo'], 56, 0, 0, x, y + 2)) return;
     box(x - 1, y - 9, 2, 12, '#5d3e32');
     box(x - 6, y - 10, 12, 7, '#d2a96d');
     box(x - 3, y - 8, 6, 1, '#795142');
   }
 
+  function pot({x, y, broken}) {
+    if (frame(props['potes-arena'], 24, Number(broken), 0, x, y + 2)) return;
+    if (broken) {
+      for (const offset of [-5, 1, 5]) box(x + offset, y, 3, 2, '#9b6d83');
+    } else {
+      oval(x, y - 5, 6, 7, '#96678b');
+      oval(x, y - 11, 4, 2, '#e4c2ad');
+    }
+  }
+
+  function shadowSpark(x, y, time) {
+    const tip = Math.round(Math.sin(time * 17 + x) * 2);
+    silhouette(x, y, [[-5,3],[-4,-2],[tip,-8],[4,-3],[5,2],[1,5]], '#6b2c9c');
+    silhouette(x, y, [[-2,2],[0,-5],[2,-1],[3,3],[0,4]], '#d49afa');
+  }
+
   return {use(context) { ctx = context; }, box, oval, antonio, hero, loki, mage, lantern, firefly, item, rope,
     brambles, raisedBridge, bonusChest, cell, vent, key, arrowTarget, dig, trap, plate, block, leapStone,
     projectile, foe, boss, sword, sign, sidePassage, secretDoor, runeGlyph, runeStone, companionPlate,
-    brazier, sluice, sluiceGate, trailStone, rabbit};
+    brazier, sluice, sluiceGate, trailStone, rabbit, pot, shadowSpark};
 })();

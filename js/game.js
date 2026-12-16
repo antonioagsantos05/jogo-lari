@@ -2,6 +2,7 @@ const tileSize = 16;
 const view = {w: 320, h: 208};
 const baseHealth = 5;
 const $ = selector => document.querySelector(selector);
+const game = $('.game');
 const panel = $('#panel');
 const veil = $('#veil');
 const saveName = 'lari-v15-checkpoint';
@@ -10,6 +11,7 @@ const legacyVictory = 'lari-v11-victory';
 const reunionIndex = chapters.length;
 const completedIndex = reunionIndex + 1;
 const albusIndex = chapters.findIndex(chapter => chapter.mage);
+const gardenIndex = chapters.findIndex(chapter => chapter.equipment?.[0] === 'bow');
 const miranteIndex = chapters.findIndex(chapter => chapter.boss);
 const keyMap = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
@@ -21,7 +23,9 @@ const canvas = document.querySelector('canvas');
 const portrait = matchMedia('(max-width: 650px) and (orientation: portrait)');
 const handheldLandscape = matchMedia('(orientation: landscape) and (max-height: 560px)');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const appDisplay = matchMedia('(display-mode: standalone)');
 const reunionImage = 'assets/prologue/reencontro-abraco.webp';
+const pushDuration = .4;
 const swordMoves = [
   {windup: .07, active: .13, end: .28, reach: 31, advance: 8, from: -1.35, to: 1.30},
   {windup: .065, active: .14, end: .27, reach: 34, advance: 9, from: 1.42, to: -1.38},
@@ -106,7 +110,10 @@ function saveJournal() {
 }
 
 function makeLevel(index, journal = journey?.journal || readJournal(), freed = false) {
+  const needsBow = index > gardenIndex && !journal.bow;
+  if (needsBow) journal.bow = true;
   journey = createJourney(index, journal, freed);
+  if (needsBow) saveJournal();
   const start = journey.areas[index].start;
   const maxHp = baseHealth + Number(journal.collection.has('coracao'));
   hero = {...start, hp: maxHp, maxHp, facing: {x: 0, y: -1}, swing: null,
@@ -144,7 +151,7 @@ function followRegion() {
 
 function crossSidePassage(inputX) {
   const passage = inputX === level.sideIn?.heading ? level.sideIn :
-    level.cleared && inputX === level.sideOut?.heading ? level.sideOut : null;
+    sideExitOpen(level, journey) && inputX === level.sideOut?.heading ? level.sideOut : null;
   if (!passage || Math.abs(hero.y - passage.y) >= tileSize || Math.abs(hero.x - passage.x) >= 8) return false;
   travelTo(passage.destination, inputX);
   return true;
@@ -178,6 +185,7 @@ function clearInput() {
 
 function setMode(mode) {
   screen.mode = mode;
+  if (mode !== 'rope-cut') screen.ropeCut = null;
   $('.game').dataset.mode = mode;
   const playing = mode === 'play';
   $('#hud').hidden = !playing;
@@ -209,7 +217,7 @@ function card(title, text, actions, heading = 'h2') {
     logo.className = 'title-logo';
     logo.alt = title;
     logo.addEventListener('error', () => { h.textContent = title; }, {once: true});
-    logo.src = 'assets/art/the-legend-of-lari-logo.webp';
+    logo.src = 'assets/art/the-legend-of-lari-logo-alinhado.webp';
     h.replaceChildren(logo);
   }
   content.append(h);
@@ -233,6 +241,66 @@ function card(title, text, actions, heading = 'h2') {
   return content;
 }
 
+function isAppWindow() {
+  return appDisplay.matches || navigator.standalone === true;
+}
+
+function isGameFullscreen() {
+  return (document.fullscreenElement || document.webkitFullscreenElement) === game;
+}
+
+function updateFullscreen() {
+  const fullscreen = isGameFullscreen();
+  const app = isAppWindow();
+  game.classList.toggle('is-fullscreen', fullscreen || app);
+  const button = $('.fullscreen-toggle');
+  if (button) {
+    button.hidden = app;
+    button.textContent = fullscreen ? 'Sair da tela cheia' : 'Tela cheia';
+  }
+  if (fullscreen) {
+    const status = $('.fullscreen-status');
+    if (status) status.hidden = true;
+  }
+  requestAnimationFrame(resizeView);
+}
+
+async function toggleFullscreen() {
+  const status = $('.fullscreen-status');
+  if (status) status.hidden = true;
+  try {
+    if (isGameFullscreen()) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else await document.webkitExitFullscreen();
+    } else if (game.requestFullscreen && document.fullscreenEnabled) {
+      await game.requestFullscreen({navigationUI: 'hide'});
+    } else if (game.webkitRequestFullscreen && document.webkitFullscreenEnabled) {
+      await game.webkitRequestFullscreen();
+    } else {
+      throw new Error('Fullscreen unavailable');
+    }
+  } catch {
+    if (!status?.isConnected) return;
+    status.textContent = /iPhone|iPad|iPod/.test(navigator.userAgent) ?
+      'No Safari, toque em Compartilhar, Adicionar à Tela de Início e Abrir como App da Web.' :
+      'O navegador não liberou a tela cheia. Se estiver numa prévia, abra o jogo em outra aba.';
+    status.hidden = false;
+  }
+}
+
+function addFullscreenControl(menu) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'secondary fullscreen-toggle';
+  button.addEventListener('click', toggleFullscreen);
+  const status = document.createElement('p');
+  status.className = 'fullscreen-status';
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+  menu.append(button, status);
+  updateFullscreen();
+}
+
 function title() {
   makeLevel(0);
   setMode('title');
@@ -241,7 +309,7 @@ function title() {
   const actions = [['Iniciar jogo', startPrologue, false, 'start-game']];
   if (saved >= reunionIndex) actions.push(['Voltar ao reencontro', () => enter(saved), true]);
   else if (saved !== null) actions.push(['Continuar aventura', () => enter(saved), true]);
-  card('The Legend of Lari', '', actions, 'h1');
+  addFullscreenControl(card('The Legend of Lari', '', actions, 'h1'));
   preloadFirstSlide();
 }
 
@@ -431,16 +499,17 @@ function pauseGame(reward = null, resume = resumeGame) {
   }
   const button = book.querySelector('button');
   for (const part of [gear, heading, list]) book.insertBefore(part, button);
+  if (!reward) addFullscreenControl(book);
 }
 
-function tileAt(x, y) {
-  return worldTile(journey, Math.floor(x / tileSize), Math.floor(y / tileSize));
+function tileAt(x, y, solidProps = true) {
+  return worldTile(journey, Math.floor(x / tileSize), Math.floor(y / tileSize), solidProps);
 }
 
-function blocked(x, y, radius = 4) {
+function blocked(x, y, radius = 4, solidProps = true) {
   for (const dx of [-radius, radius]) {
     for (const dy of [-radius, radius]) {
-      const kind = tileAt(x + dx, y + dy);
+      const kind = tileAt(x + dx, y + dy, solidProps);
       if (!kind || kind === '#' || kind === '~') return true;
     }
   }
@@ -522,13 +591,13 @@ function lineClear(from, to, edge = 0) {
   const gap = distance(from, to);
   const heading = direction(from, to);
   for (let step = 4; step < gap - edge; step += 4) {
-    if (blocked(from.x + heading.x * step, from.y + heading.y * step, 0)) return false;
+    if (blocked(from.x + heading.x * step, from.y + heading.y * step, 0, false)) return false;
   }
   return true;
 }
 
 function attack() {
-  if (screen.mode !== 'play' || hero.dodge > 0 || hero.leap || hero.push) return;
+  if (screen.mode !== 'play' || hero.dodge > 0 || hero.leap || hero.push || level.sluice?.transition) return;
   if (journey.journal.weapon === 'bow') {
     fireArrow();
     return;
@@ -545,17 +614,28 @@ function switchWeapon() {
   if (screen.mode !== 'play' || !journey.journal.bow || hero.leap || hero.push) return;
   journey.journal.weapon = journey.journal.weapon === 'bow' ? 'sword' : 'bow';
   hero.swing = null;
+  hero.bowShot = null;
   hero.comboTime = 0;
   saveJournal();
 }
 
 function fireArrow() {
   if (hero.shotCooldown > 0) return;
-  const facing = hero.facing;
-  hero.bowFacing = facing;
-  hero.shotCooldown = .40;
+  hero.bowFacing = hero.facing;
+  hero.bowShot = {area: level, remaining: .105};
+  hero.shotCooldown = .44;
+}
+
+function releaseArrow(dt) {
+  if (!hero.bowShot) return;
+  hero.bowShot.remaining -= dt;
+  if (hero.bowShot.remaining > 0) return;
+  const sameArea = hero.bowShot.area === level;
+  hero.bowShot = null;
+  if (!sameArea) return;
+  const facing = hero.bowFacing;
   level.arrows.push({
-    x: hero.x + facing.x * 9, y: hero.y + facing.y * 9,
+    x: hero.x + facing.x * 5, y: hero.y + facing.y * 5,
     vx: facing.x * 173, vy: facing.y * 173, life: .85
   });
   sound.effect('bow');
@@ -587,6 +667,12 @@ function strike(swing, from, to) {
   if (secret?.kind === 'thicket' && !secret.open && withinSwing(secret, swing.reach, from, to, 10)) openSecret(secret);
   const hits = (target, range = swing.reach) =>
     !swing.hits.has(target) && withinSwing(target, range, from, to);
+  for (const pot of level.pots) {
+    if (!pot.broken && hits(pot)) {
+      swing.hits.add(pot);
+      breakPot(pot);
+    }
+  }
   for (const item of level.items) {
     if (item.kind === 'crystal' && !item.active && hits(item)) {
       swing.hits.add(item);
@@ -596,6 +682,11 @@ function strike(swing, from, to) {
   for (const enemy of level.foes) {
     if (enemy.hp <= 0 || !hits(enemy)) continue;
     swing.hits.add(enemy);
+    if (enemy.kind === 'bat') {
+      particles(enemy.x, enemy.y - 9, '#c5b7ec');
+      sound.effect('locked');
+      continue;
+    }
     if (enemy.shield) {
       if (swing.index < 2) {
         particles(enemy.x, enemy.y - 9, '#a7d3e4');
@@ -625,6 +716,15 @@ function strike(swing, from, to) {
     return;
   }
   damageBoss(monster, swing.index === 2 ? 2 : 1);
+}
+
+function breakPot(pot) {
+  pot.broken = true;
+  level.items.push({x: pot.x, y: pot.y, kind: 'heal', active: false});
+  refreshRoutes(journey);
+  dog.refresh = 0;
+  particles(pot.x, pot.y - 4, '#e0b3a6');
+  sound.effect('push');
 }
 
 function damageBoss(monster, amount) {
@@ -729,18 +829,46 @@ function takeSouvenir(id) {
 
 function toggleSluice() {
   const sluice = level.sluice;
+  if (sluice.transition) return;
+  if (!motion.matches) sluice.transition = {old: engine.snapshotTerrain(level), time: 0};
   sluice.low = !sluice.low;
   journey.journal.waterLow = sluice.low;
   saveJournal();
   setSluiceTerrain(level);
   engine.paintTerrain(level);
   if (blocked(dog.x, dog.y)) Object.assign(dog, {x: hero.x, y: hero.y});
+  sound.effect('sluice');
+  if (!sluice.transition) settleSluice();
+}
+
+function settleSluice() {
+  const sluice = level.sluice;
+  sluice.transition = null;
   if (sluice.low && sluice.unlatched && !level.cleared) {
     finishRegion();
   } else {
     refreshRoutes(journey);
     dog.refresh = 0;
-    sound.effect('sluice');
+  }
+}
+
+function drawWaterChange(area, ctx) {
+  const sluice = area.sluice;
+  const {old, time} = sluice.transition;
+  const progress = clamp(time / .90, 0, 1);
+  for (const [left, top, width, height] of [sluice.drain, sluice.span]) {
+    const x = left * tileSize;
+    const y = top * tileSize;
+    const w = width * tileSize;
+    const h = height * tileSize;
+    const gone = Math.round(h * progress);
+    const offset = sluice.low ? gone : 0;
+    const worldY = y + area.top * tileSize;
+    if (gone < h) ctx.drawImage(old, x, y + offset, w, h - gone, x, worldY + offset, w, h - gone);
+    const edge = worldY + (sluice.low ? gone : h - gone);
+    for (let step = 1; step < w - 3; step += 6) {
+      art.box(x + step, edge + Math.round(Math.sin(time * 21 + step) * 2), 4, 1, '#9ee8da');
+    }
   }
 }
 
@@ -775,16 +903,31 @@ function pushBlock(block) {
   const start = {x: block.x - heading.x * 13, y: block.y - heading.y * 13};
   if (blocked(start.x, start.y)) return;
   hero.swing = null;
+  hero.bowShot = null;
   hero.facing = heading;
-  Object.assign(hero, start);
-  hero.push = {block, x, y, heading, time: 0};
-  sound.effect('push');
+  hero.push = {block, x, y, heading, start, from: {x: hero.x, y: hero.y}, time: 0};
+}
+
+function pushProgress(push) {
+  const step = clamp((push.time - .08) / .27, 0, 1);
+  return step * step * (3 - 2 * step);
+}
+
+function pushPosition(push) {
+  const step = pushProgress(push);
+  const approach = clamp(push.time / .08, 0, 1);
+  const {from, start, heading} = push;
+  return {
+    x: from.x + (start.x - from.x) * approach + heading.x * tileSize * step,
+    y: from.y + (start.y - from.y) * approach + heading.y * tileSize * step
+  };
 }
 
 function updatePush(dt) {
   const push = hero.push;
+  if (push.time < .08 && push.time + dt >= .08) sound.effect('push');
   push.time += dt;
-  if (push.time < .28) return;
+  if (push.time < pushDuration) return;
   const {block, x, y, heading} = push;
   Object.assign(block, {x, y});
   hero.x = x - heading.x * 13;
@@ -812,6 +955,7 @@ function resetBlocks() {
 
 function startLeap(stone) {
   hero.swing = null;
+  hero.bowShot = null;
   hero.dodge = 0;
   const heading = direction(stone, stone.outlet);
   let runFrom = {x: stone.x - heading.x * 14, y: stone.y - heading.y * 14};
@@ -864,13 +1008,91 @@ function cutRope(rope, segment) {
   if (!rope.remaining) collect(rope);
 }
 
+function startRopeCut(rope) {
+  if (rope.active || distance(hero, rope) > 31) return;
+  setMode('rope-cut');
+  panel.classList.add('rope-overlay');
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-label', 'Cortar a corda');
+  const card = document.createElement('section');
+  card.className = 'rope-card';
+  const title = document.createElement('strong');
+  title.textContent = 'Cortar a corda';
+  const track = document.createElement('button');
+  track.type = 'button';
+  track.className = 'rope-track';
+  track.setAttribute('aria-label', 'Cortar na faixa verde');
+  const safe = document.createElement('span');
+  safe.className = 'rope-safe';
+  const pin = document.createElement('span');
+  pin.className = 'rope-pin';
+  track.append(safe, pin);
+  const status = document.createElement('p');
+  status.className = 'rope-status';
+  status.setAttribute('aria-live', 'polite');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'rope-back';
+  close.textContent = 'Voltar';
+  close.addEventListener('click', resumeGame);
+  track.addEventListener('click', attemptRopeCut);
+  card.append(title, track, status, close);
+  panel.replaceChildren(card);
+  screen.ropeCut = {rope, safe, pin, status, start: screen.time, position: 0, retry: 0};
+  resetRopeWindow();
+  track.focus({preventScroll: true});
+}
+
+function resetRopeWindow() {
+  const trial = screen.ropeCut;
+  const left = [0, 1, 2].filter(segment => trial.rope.remaining & (1 << segment));
+  const width = [.23, .26, .29][left.length - 1];
+  const center = [.55, .43, .51][left.length - 1];
+  trial.min = center - width / 2;
+  trial.max = center + width / 2;
+  trial.safe.style.left = trial.min * 100 + '%';
+  trial.safe.style.width = width * 100 + '%';
+  trial.status.textContent = 'Toque quando o ponteiro estiver no verde · ' + (3 - left.length) + '/3';
+}
+
+function updateRopeCut() {
+  const trial = screen.ropeCut;
+  if (trial.rope.active) {
+    if (screen.time >= trial.retry) resumeGame();
+    return;
+  }
+  if (screen.time < trial.retry) return;
+  const elapsed = Math.max(0, screen.time - trial.start);
+  const cycle = (elapsed / 1.2) % 2;
+  trial.position = 1 - Math.abs(1 - cycle);
+  trial.pin.style.left = trial.position * 100 + '%';
+}
+
+function attemptRopeCut() {
+  const trial = screen.ropeCut;
+  if (!trial || trial.rope.active || screen.time < trial.retry) return;
+  if (trial.position < trial.min || trial.position > trial.max) {
+    trial.status.textContent = 'Fora da faixa. Tente de novo.';
+    trial.retry = screen.time + .26;
+    trial.start = trial.retry;
+    sound.effect('locked');
+    return;
+  }
+  cutRope(trial.rope, Math.log2(trial.rope.remaining & -trial.rope.remaining));
+  trial.retry = screen.time + .28;
+  trial.start = trial.retry;
+  if (trial.rope.active) trial.status.textContent = 'Corda cortada · 3/3';
+  else resetRopeWindow();
+}
+
 function tapRope(event) {
   if (!level.chapter.bridge || screen.mode !== 'play') return;
   const rect = canvas.getBoundingClientRect();
   const x = Math.round(camera.x) + (event.clientX - rect.left) * view.w / rect.width;
   const y = Math.round(camera.y) + (event.clientY - rect.top) * view.h / rect.height;
-  const rope = level.items.find(item => !item.active && Math.abs(item.x - x) < 13 && y > item.y - 28 && y < item.y - 3);
-  if (rope) cutRope(rope, clamp(Math.round((rope.y - y - 7) / 8), 0, 2));
+  const rope = level.items.find(item => !item.active && Math.abs(item.x - x) < 15 && y > item.y - 30 && y < item.y + 6);
+  if (rope) startRopeCut(rope);
 }
 
 function remainingFoes() {
@@ -901,7 +1123,7 @@ function nearby() {
   const latch = level.sluice?.unlatched ? null : level.sluice?.latch;
   const rabbit = level.secret?.open && !journey.journal.collection.has('coracao') ? level.rabbit : null;
   return [level.cleared ? null : level.resetStone, level.runeSeal, level.mage, finale, vent, ...chests, equipment, secret, dogPlate,
-    trail, level.sluice?.valve, latch, rabbit,
+    trail, level.sluice?.valve, latch, rabbit, level.marker,
     ...blocks, ...level.leaps, ...digs, ...ropes]
     .filter(target => target && distance(hero, target) < (target.kind === 'leap' ? 15 : 22))
     .sort((a, b) => distance(hero, a) - distance(hero, b))[0];
@@ -912,7 +1134,11 @@ function canDodge() {
 }
 
 function dodge() {
-  if (screen.mode !== 'play' || !canDodge() || hero.dodgeCooldown > 0 || hero.leap || hero.push) return;
+  if (screen.mode !== 'play' || !canDodge() || hero.dodgeCooldown > 0 || hero.leap || hero.push || level.sluice?.transition) return;
+  const {dx, dy} = movementInput();
+  const length = Math.hypot(dx, dy);
+  if (length) hero.facing = {x: dx / length, y: dy / length};
+  hero.bowShot = null;
   hero.swing = null;
   hero.dodge = .17;
   hero.dodgeCooldown = journey.journal.collection.has('pluma') ? .36 : .47;
@@ -921,7 +1147,7 @@ function dodge() {
 }
 
 function interact() {
-  if (screen.mode !== 'play' || hero.leap || hero.push || dog.task) return;
+  if (screen.mode !== 'play' || hero.leap || hero.push || dog.task || level.sluice?.transition) return;
   const target = nearby();
   if (!target) {
     dodge();
@@ -930,6 +1156,9 @@ function interact() {
   switch (target.kind) {
     case 'sign':
       resetBlocks();
+      break;
+    case 'marker':
+      speak(target.name, target.line, target, [['Continuar', resumeGame]]);
       break;
     case 'runeSeal': {
       const glyphs = ['Lua', 'Sol', 'Estrela'];
@@ -1011,6 +1240,8 @@ function interact() {
       journey.journal.bow = true;
       journey.journal.weapon = 'bow';
       hero.swing = null;
+      refreshRoutes(journey);
+      dog.refresh = 0;
       saveJournal();
       particles(target.x, target.y - 6, '#ffd88d');
       sound.effect('key');
@@ -1023,7 +1254,7 @@ function interact() {
       startLeap(target);
       break;
     case 'rope':
-      cutRope(target, Math.log2(target.remaining & -target.remaining));
+      startRopeCut(target);
       break;
   }
 }
@@ -1042,7 +1273,7 @@ function askDodge() {
       askDodge();
       return;
     }
-    speak('Mago Albus', 'Pronto, Lari. No celular, B faz você rolar quando não há nada por perto para interagir. No teclado, use Shift.', level.mage, [
+    speak('Mago Albus', 'Pronto, Lari. No celular, segure a direção e toque em B para rolar. No teclado, use Shift.', level.mage, [
       ['Continuar', () => { finishRegion(); setMode('play'); }]
     ]);
   }]));
@@ -1111,7 +1342,7 @@ function updateBoss(dt) {
     case 'warn':
       if (boss.timer <= 0) {
         boss.phase = 'burst';
-        boss.timer = .23;
+        boss.timer = .34;
         const count = boss.stage === 2 ? 8 : 5;
         const aim = Math.atan2(boss.target.y - boss.y, boss.target.x - boss.x);
         for (let i = 0; i < count; i++) {
@@ -1143,11 +1374,12 @@ function updateBoss(dt) {
 }
 
 function updateProjectiles(dt) {
+  releaseArrow(dt);
   function fly(shot, overWater = false) {
     shot.life -= dt;
     shot.x += shot.vx * dt;
     shot.y += shot.vy * dt;
-    const tile = tileAt(shot.x, shot.y);
+    const tile = tileAt(shot.x, shot.y, false);
     return shot.life > 0 && tile && tile !== '#' && (overWater || tile !== '~');
   }
   level.shots = level.shots.filter(shot => {
@@ -1160,6 +1392,11 @@ function updateProjectiles(dt) {
   });
   level.arrows = level.arrows.filter(arrow => {
     if (!fly(arrow, true)) return false;
+    const pot = level.pots.find(target => !target.broken && distance(target, arrow) < 9);
+    if (pot) {
+      breakPot(pot);
+      return false;
+    }
     const boss = level.boss;
     const braziers = level.bowBridge ? [level.bowBridge.beacon] :
       boss?.stage === 2 && boss.hp > 0 ? level.braziers : [];
@@ -1297,7 +1534,21 @@ function trapPhase(trap) {
   return cycle < .72 ? 'rest' : cycle < 1.35 ? 'warn' : 'fire';
 }
 
+function movementInput() {
+  const held = [...touches.values()];
+  const pressed = name => keyboard.has(name) || held.includes(name);
+  return {
+    dx: drag?.dx || Number(pressed('right')) - Number(pressed('left')),
+    dy: drag?.dy || Number(pressed('down')) - Number(pressed('up'))
+  };
+}
+
 function update(dt) {
+  if (level.sluice?.transition) {
+    level.sluice.transition.time += dt;
+    if (level.sluice.transition.time >= .90) settleSluice();
+    return;
+  }
   if (hero.hitPause > 0) {
     hero.hitPause -= dt;
     return;
@@ -1307,10 +1558,7 @@ function update(dt) {
     setCamera(1 - Math.exp(-dt * 10));
     return;
   }
-  const held = [...touches.values()];
-  const pressed = name => keyboard.has(name) || held.includes(name);
-  const dx = drag?.dx || Number(pressed('right')) - Number(pressed('left'));
-  const dy = drag?.dy || Number(pressed('down')) - Number(pressed('up'));
+  const {dx, dy} = movementInput();
   hero.moving = Boolean(dx || dy);
   hero.runTime = level.leaps.length && hero.moving && !hero.swing ? hero.runTime + dt : 0;
   if (hero.push) {
@@ -1321,7 +1569,7 @@ function update(dt) {
     const length = Math.hypot(dx, dy);
     const liveFacing = {x: dx / length, y: dy / length};
     if (!hero.swing) hero.facing = liveFacing;
-    const speed = hero.swing ? 32 : hero.runTime > .24 ? 126 : 88;
+    const speed = hero.swing || hero.bowShot ? 32 : hero.runTime > .24 ? 126 : 88;
     move(hero, liveFacing.x * speed * dt, liveFacing.y * speed * dt);
     const ramp = hero.runTime > .24 && level.leaps.find(stone => {
       const heading = direction(stone, stone.outlet);
@@ -1354,7 +1602,8 @@ function update(dt) {
   }
   if (level.rabbit?.escape !== undefined) level.rabbit.escape = Math.min(1, level.rabbit.escape + dt * 1.5);
   for (const item of level.items) {
-    if (!item.active && item.kind !== 'crystal' && item.kind !== 'rope' && distance(item, hero) < 13) collect(item);
+    if (item.active || item.kind === 'crystal' || item.kind === 'rope' || (item.kind === 'heal' && hero.hp === hero.maxHp)) continue;
+    if (distance(item, hero) < 13) collect(item);
   }
   for (const enemy of level.foes) {
     if (enemy.hp <= 0) continue;
@@ -1380,8 +1629,9 @@ function update(dt) {
 
 function setCamera(weight) {
   const anchor = screen.mode === 'dialogue' ? screen.dialogueAnchor : null;
-  const focusX = anchor ? (hero.x + anchor.x) / 2 : hero.x;
-  const focusY = anchor ? (hero.y + anchor.y) / 2 : hero.y;
+  const position = hero.push ? pushPosition(hero.push) : hero;
+  const focusX = anchor ? (position.x + anchor.x) / 2 : position.x;
+  const focusY = anchor ? (position.y + anchor.y) / 2 : position.y;
   const x = clamp(focusX - view.w / 2, 0, worldWidth * tileSize - view.w);
   const availableHeight = journey.height * tileSize - view.h;
   const y = availableHeight < 0 ? availableHeight / 2 : clamp(focusY - view.h * (anchor ? .31 : .5), 0, availableHeight);
@@ -1427,8 +1677,10 @@ function updateHud() {
   const verbs = {sign: 'Repor', runeSeal: 'Ler', moss: 'Examinar', dogPlate: dog.waiting ? 'Chamar Loki' : 'Fica!',
     scent: 'Farejar', rabbit: 'Ajudar', valve: level.sluice?.low ? 'Subir água' : 'Baixar água', latch: 'Pegar', trailStone: 'Viajar',
     mage: 'Falar', antonio: 'Falar', cell: level.cellKey ? 'Abrir cela' : 'Cela',
-    bonus: 'Abrir baú', equipment: 'Abrir baú', block: 'Empurrar', leap: 'Correr e pular', rope: 'Cortar', vent: 'Loki', dig: 'Farejar'};
-  $('#interact-label').textContent = target ? verbs[target.kind] || 'Interagir' : canDodge() ? 'Esquiva' : 'Interagir';
+    marker: 'Ler', bonus: 'Abrir baú', equipment: 'Abrir baú', block: 'Empurrar', leap: 'Correr e pular', rope: 'Cortar', vent: 'Loki', dig: 'Farejar'};
+  const touchMovement = touches.size || drag?.dx || drag?.dy;
+  $('#interact-label').textContent = canDodge() && (!target || touchMovement) ? 'Esquiva' :
+    target ? verbs[target.kind] || 'Interagir' : 'Interagir';
   const bowEquipped = journey.journal.weapon === 'bow';
   const attackLabel = $('#attack-label');
   const weapon = bowEquipped ? 'Arco' : 'Espada';
@@ -1444,6 +1696,7 @@ function updateHud() {
 function drawRegion(area, ctx, actors) {
   const {chapter} = area;
   if (!motion.matches) scenery.ripples(ctx, area.water, screen.time);
+  if (area.sluice?.transition) drawWaterChange(area, ctx);
   if (area.boss?.hp > 0 && area.boss.phase !== 'wait') {
     art.box(0, area.top * tileSize, worldWidth * tileSize, chapter.height * tileSize,
       area.boss.phase === 'recover' ? '#21193632' : '#190f3b62');
@@ -1456,13 +1709,13 @@ function drawRegion(area, ctx, actors) {
     }
   }
   if (area.barrier && !area.cleared && !area.sluice) art.brambles(area.barrier.x, area.barrier.y);
-  if (area.sideOut) art.sidePassage(area.sideOut, area.cleared);
+  if (area.sideOut) art.sidePassage(area.sideOut, sideExitOpen(area, journey));
   if (area.sideIn) art.sidePassage(area.sideIn, true);
   if (area.secret) art.secretDoor(area.secret);
   if (area.trailStone) art.trailStone(area.trailStone, journey.journal.bow, screen.time);
   if (area.sluice) {
     const {valve, latch, low, unlatched} = area.sluice;
-    actors.push({y: valve.y, draw: () => art.sluice(valve.x, valve.y, low)});
+    actors.push({y: valve.y, draw: () => art.sluice(valve.x, valve.y, low, area.sluice.transition?.time)});
     art.sluiceGate(area.barrier.x, area.barrier.y + 2, low && unlatched);
     if (!unlatched) art.key(latch.x, latch.y, screen.time);
   }
@@ -1508,7 +1761,7 @@ function drawRegion(area, ctx, actors) {
   for (const plate of area.plates) art.plate(plate.x, plate.y, area.blocks.some(block => distance(block, plate) < 1));
   for (const block of area.blocks) {
     const push = hero.push?.block === block ? hero.push : null;
-    const progress = push ? push.time / .28 : 0;
+    const progress = push ? pushProgress(push) : 0;
     const x = push ? block.x + (push.x - block.x) * progress : block.x;
     const y = push ? block.y + (push.y - block.y) * progress : block.y;
     actors.push({y, draw: () => art.block(x, y)});
@@ -1526,7 +1779,9 @@ function drawRegion(area, ctx, actors) {
     }
   }
   for (const {x, y} of area.lanterns) actors.push({y, draw: () => art.lantern(x, y, screen.time)});
+  for (const pot of area.pots) actors.push({y: pot.y, draw: () => art.pot(pot)});
   if (area.resetStone && !area.cleared) art.sign(area.resetStone.x, area.resetStone.y);
+  if (area.marker) art.sign(area.marker.x, area.marker.y);
   if (area.mage) actors.push({...area.mage,
     draw: () => art.mage(area.mage.x, area.mage.y, screen.time, screen.mode === 'dialogue' && area === level)});
   if (area.antonio) actors.push({...area.antonio,
@@ -1536,7 +1791,7 @@ function drawRegion(area, ctx, actors) {
   }
   for (const shot of area.shots) {
     if (shot.arrow) art.projectile(shot, '#f5a179');
-    else art.oval(shot.x, shot.y, 4, 4, '#ef9be8');
+    else art.shadowSpark(shot.x, shot.y, screen.time);
   }
   for (const arrow of area.arrows) art.projectile(arrow, '#f5dfa3');
   for (const spark of area.sparks) art.box(spark.x, spark.y, 2, 2, spark.color);
@@ -1575,10 +1830,19 @@ function frame(now, delta) {
     update(dt);
     if (screen.mode === 'play') updateHud();
   }
+  if (screen.mode === 'rope-cut') updateRopeCut();
   draw();
 }
 
 window.addEventListener('keydown', event => {
+  if (screen.mode === 'rope-cut') {
+    if (event.code === 'Escape') resumeGame();
+    if (event.code === 'Space' || event.code === 'KeyE') {
+      event.preventDefault();
+      if (!event.repeat) attemptRopeCut();
+    }
+    return;
+  }
   if (event.code === 'Escape' && !event.repeat) {
     if (screen.mode === 'paused') screen.resume();
     else if (screen.mode === 'play') pauseGame();
@@ -1627,16 +1891,30 @@ for (const button of document.querySelectorAll('[data-key]')) {
   }
 }
 $('#attack').addEventListener('click', attack);
-$('#interact').addEventListener('click', interact);
+const interactButton = $('#interact');
+let directTouch = false;
+interactButton.addEventListener('pointerdown', event => {
+  directTouch = event.pointerType === 'touch' || event.pointerType === 'pen';
+  if (!directTouch || event.button !== 0) return;
+  event.preventDefault();
+  const {dx, dy} = movementInput();
+  if ((dx || dy) && canDodge()) dodge();
+  else interact();
+});
+interactButton.addEventListener('click', event => {
+  if (!directTouch || event.detail === 0) interact();
+  directTouch = false;
+});
 $('#equip').addEventListener('click', switchWeapon);
 $('#pause').addEventListener('click', () => pauseGame());
 sound.bindControl($('#music'));
 function resizeView() {
   const world = $('#world');
   const ratio = world.clientWidth && world.clientHeight ? world.clientWidth / world.clientHeight : 224 / 332;
-  const height = handheldLandscape.matches ? Math.max(1, Math.round(340 / ratio)) :
+  const preferredHeight = handheldLandscape.matches ? Math.round(340 / ratio) :
     portrait.matches ? Math.min(300, Math.round(176 / ratio)) : 168;
-  const width = Math.max(1, Math.min(worldWidth * tileSize, Math.round(height * ratio)));
+  const height = Math.max(1, Math.min(preferredHeight, Math.floor(worldWidth * tileSize / ratio)));
+  const width = Math.max(1, Math.round(height * ratio));
   if (view.w === width && view.h === height) return;
   view.w = width;
   view.h = height;
@@ -1645,3 +1923,6 @@ function resizeView() {
 }
 portrait.addEventListener('change', resizeView);
 handheldLandscape.addEventListener('change', resizeView);
+document.addEventListener('fullscreenchange', updateFullscreen);
+document.addEventListener('webkitfullscreenchange', updateFullscreen);
+appDisplay.addEventListener('change', updateFullscreen);

@@ -19,6 +19,7 @@ function createJourney(checkpoint, journal, freed = false) {
       })),
       resetStone: chapter.resetStone ? {...local(chapter.resetStone), kind: 'sign'} : null,
       lanterns: (chapter.lanterns || []).map(local),
+      pots: (chapter.pots || []).map(coords => ({...local(coords), broken: false})),
       water: (chapter.water || []).map(([x, y, w, h]) => [x, y + top, w, h]),
       blocks: (chapter.blocks || []).map(coords => ({...local(coords), kind: 'block'})),
       plates: (chapter.plates || []).map(local),
@@ -38,6 +39,10 @@ function createJourney(checkpoint, journal, freed = false) {
     if (chapter.bonus) {
       const [id, x, y] = chapter.bonus;
       area.bonus = {...local([x, y]), kind: 'bonus', id};
+    }
+    if (chapter.marker) {
+      const [x, y, name, line] = chapter.marker;
+      area.marker = {...local([x, y]), kind: 'marker', name, line};
     }
     if (chapter.secret) {
       const {door, kind} = chapter.secret;
@@ -89,6 +94,10 @@ function createJourney(checkpoint, journal, freed = false) {
       Object.assign(area.boss, {hp: 10, maxHp: 10, phase: 'wait', stage: 1, timer: 0, flash: 0});
       area.braziers = chapter.braziers.map(coords => ({...local(coords), lit: true}));
     }
+    area.solidProps = [
+      area.bonus, area.equipment, area.bowBridge?.chest, area.bowBridge?.beacon, area.sluice?.chest, area.sluice?.valve,
+      area.marker, area.resetStone, area.runeSeal, ...area.lanterns, ...area.targets, ...(area.braziers || []), ...area.pots
+    ].filter(Boolean);
     if (index < checkpoint) {
       area.cleared = true;
       area.foes.forEach(foe => { foe.hp = 0; });
@@ -160,18 +169,25 @@ function setSluiceTerrain(area) {
   updateWater(area);
 }
 
-function worldTile(world, x, y) {
+function worldTile(world, x, y, solidProps = true) {
   const area = world.rows[y];
   if (area && y === area.barrierRow && !area.cleared && area.barrierTiles.includes(x)) return '#';
   if (area?.cell && !area.cellOpen && Math.abs(x - Math.floor(area.cell.x / tileSize)) <= 1 &&
     y === Math.floor(area.cell.y / tileSize)) return '#';
   const side = area?.sideOut;
-  if (side && !area.cleared && x === Math.floor(side.x / tileSize) && Math.abs(y - Math.floor(side.y / tileSize)) <= 1) return '#';
+  if (side && !sideExitOpen(area, world) && x === Math.floor(side.x / tileSize) &&
+    Math.abs(y - Math.floor(side.y / tileSize)) <= 1) return '#';
   const secret = area?.secret;
   if (secret && !secret.open && x === Math.floor(secret.x / tileSize) && y === Math.floor(secret.y / tileSize)) return '#';
   if (area?.blocks.some(block => Math.floor(block.x / tileSize) === x &&
     Math.floor(block.y / tileSize) === y)) return '#';
+  if (solidProps && area?.solidProps.some(prop => !prop.broken && Math.floor(prop.x / tileSize) === x &&
+    Math.floor(prop.y / tileSize) === y)) return '#';
   return world.tiles[y]?.[x];
+}
+
+function sideExitOpen(area, world) {
+  return area.cleared && (!area.equipment || world.journal.bow);
 }
 
 function refreshRoutes(world) {

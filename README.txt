@@ -15,7 +15,8 @@ Esc — pausar ou voltar da bolsa
 No celular, use o direcional ou arraste no cenário. A ataca e B faz a ação
 indicada na tela. Use ↻ perto do botão A para trocar de arma.
 Toque em Ⅱ para conferir o equipamento e as lembranças encontradas.
-No rio, toque nos três pontos de cada corda ou use B perto dela.
+No rio, toque na corda ou use B perto dela. Acerte a faixa verde três vezes.
+Para esquivar no celular, mantenha a direção pressionada e toque em B.
 Na correnteza, mantenha a direção rumo à rampa para correr e pular, ou use B.
 Toque três vezes para fazer dois cortes e um golpe giratório que quebra escudos.
 Albus libera a esquiva após um quiz. Depois disso, pressione Shift ou use B
@@ -39,7 +40,7 @@ js/art.js — desenho dos personagens, itens e efeitos de combate
 js/scenery.js — texturas, iluminação e objetos dos cenários
 assets/scenery/ — texturas, objetos, sprites e retratos das conversas
 assets/art/capa-mirante.webp — ilustração da abertura
-assets/art/the-legend-of-lari-logo.webp — logo da abertura
+assets/art/the-legend-of-lari-logo-alinhado.webp — logo da abertura
 assets/prologue/ — ilustrações das cinco cenas do prólogo
 js/prologue.js — roteiro e navegação entre as cenas
 js/audio.js e js/music-data.js — trilha e efeitos sintetizados via Web Audio

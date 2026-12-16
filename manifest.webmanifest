@@ -1,0 +1,10 @@
+{
+  "name": "The Legend of Lari",
+  "short_name": "Lari",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#111b19",
+  "background_color": "#193021"
+}

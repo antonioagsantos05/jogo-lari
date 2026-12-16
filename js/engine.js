@@ -51,6 +51,15 @@ const engine = {
     object.setY(area.top * tileSize).setSizeToFrame();
   },
 
+  snapshotTerrain(area) {
+    const source = this.scene.landscape[area.index].image.canvas;
+    const copy = document.createElement('canvas');
+    copy.width = source.width;
+    copy.height = source.height;
+    copy.getContext('2d').drawImage(source, 0, 0);
+    return copy;
+  },
+
   paintActors(x, y) {
     const {actionLayer, cameras} = this.scene;
     cameras.main.setScroll(x, y);

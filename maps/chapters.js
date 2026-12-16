@@ -12,8 +12,9 @@ const chapters = [
     foes: [['shade', 12, 17], ['shade', 20, 12], ['shade', 6, 14], ['shade', 11, 6], ['shade', 18, 5]],
     bonus: ['folha', 3, 19],
     secret: {door: [5, 19], kind: 'thicket'},
-    bowBridge: {beacon: [28, 19], span: [24, 19, 4, 1], chest: ['medalhao', 28, 17]},
-    trailStone: [22, 21]
+    bowBridge: {beacon: [28, 20], span: [24, 19, 4, 1], chest: ['medalhao', 28, 17]},
+    trailStone: [22, 21],
+    marker: [21, 19, 'Sinais na margem', 'Uma flecha no braseiro da outra margem revela a ponte.']
   },
   {
     name: 'Rio da Bruma', style: 'river', track: 3, height: 23,
@@ -51,7 +52,7 @@ const chapters = [
     paths: [[22, 9, 3, 13], [7, 13, 17, 3], [17, 8, 3, 7], [23, 9, 7, 3]],
     walls: [[3, 6, 4, 4], [8, 18, 6, 2], [12, 5, 4, 2], [25, 4, 3, 3], [3, 15, 2, 2]],
     blocks: [[10, 14], [18, 12]], plates: [[12, 14], [18, 9]],
-    equipment: ['bow', 8, 7],
+    equipment: ['bow', 26, 10],
     trailStone: [25, 19],
     resetStone: [22, 18],
     lanterns: [[12, 15], [20, 9]]
@@ -84,7 +85,8 @@ const chapters = [
     water: [[11, 9, 5, 4]],
     walls: [[3, 4, 2, 5], [9, 17, 3, 4], [20, 8, 4, 3], [23, 15, 4, 4], [26, 5, 2, 5]],
     foes: [['archer', 20, 13], ['bat', 12, 15], ['bat', 7, 10], ['archer', 12, 6]],
-    bonus: ['pena', 25, 8]
+    bonus: ['pena', 25, 8],
+    marker: [17, 20, 'Marca de Albus', 'Os morcegos voam acima do alcance da espada. Acerte as asas deles com o arco.']
   },
   {
     name: 'Brejo das Lanternas', style: 'marsh', track: 'marsh', height: 24,
@@ -92,7 +94,6 @@ const chapters = [
     paths: [[16, 14, 3, 9], [6, 13, 16, 3], [6, 5, 3, 10], [7, 5, 16, 3], [20, 0, 3, 7], [17, 20, 13, 3]],
     water: [[10, 8, 11, 5], [1, 9, 4, 8]],
     walls: [[4, 3, 3, 3], [24, 6, 4, 4], [22, 16, 5, 3]],
-    equipment: ['bow', 19, 19],
     targets: [[13, 7], [18, 7], [21, 10]],
     foes: [['bat', 19, 15], ['archer', 8, 7]],
     lanterns: [[13, 13], [18, 13], [9, 10]]
@@ -132,8 +133,8 @@ const chapters = [
     paths: [[16, 15, 3, 8], [8, 6, 14, 11], [13, 0, 3, 7]],
     walls: [[2, 4, 4, 5], [3, 14, 3, 4], [24, 5, 4, 4], [23, 15, 4, 5], [10, 19, 2, 2]],
     boss: [14, 9],
-    equipment: ['bow', 16, 19],
-    braziers: [[10, 8], [19, 8], [10, 13]]
+    braziers: [[10, 8], [19, 8], [10, 13]],
+    pots: [[9, 16], [21, 14], [18, 6]]
   }
 ];
 
