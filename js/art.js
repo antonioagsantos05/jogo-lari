@@ -5,12 +5,30 @@ const art = (() => {
   heroSheet.src = 'assets/scenery/lari-sprites.webp';
   const swordSheet = new Image();
   swordSheet.src = 'assets/scenery/lari-espada-sprites.webp';
+  const actionSheet = new Image();
+  actionSheet.src = 'assets/scenery/lari-esquiva-arco.webp';
+  const forestFoes = new Image();
+  forestFoes.src = 'assets/scenery/arqueiro-morcego.webp';
+  const chestSheet = new Image();
+  chestSheet.src = 'assets/scenery/baus.webp';
+  const torchSheet = new Image();
+  torchSheet.src = 'assets/scenery/tochas.webp';
+  const crystalSheet = new Image();
+  crystalSheet.src = 'assets/scenery/cristais.webp';
+  const pushSheet = new Image();
+  pushSheet.src = 'assets/scenery/lari-empurrando.webp';
   const companionsSheet = new Image();
   companionsSheet.src = 'assets/scenery/companheiros-sprites.webp';
   const monstersSheet = new Image();
   monstersSheet.src = 'assets/scenery/monstros-sprites.webp';
   const mageSheet = new Image();
   mageSheet.src = 'assets/scenery/albus-sprites.webp';
+  const rabbitSheet = new Image();
+  rabbitSheet.src = 'assets/scenery/coelhinho.webp';
+  const sluiceSheet = new Image();
+  sluiceSheet.src = 'assets/scenery/comporta.webp';
+  const brazierSheet = new Image();
+  brazierSheet.src = 'assets/scenery/braseiros.webp';
   const monsterColumns = {shade: 0, rat: 1, guard: 2, boss: 3};
   for (const name of ['antonio', 'lari']) {
     const image = new Image();
@@ -50,11 +68,16 @@ const art = (() => {
     ctx.restore();
   }
 
-  function frame(sheet, size, col, row, x, y, flip = false) {
+  function frame(sheet, size, col, row, x, y, flip = false, rotation = 0) {
     if (!sheet.complete || !sheet.naturalWidth) return false;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     if (flip) ctx.scale(-1, 1);
+    if (rotation) {
+      ctx.translate(0, -8);
+      ctx.rotate(rotation);
+      ctx.translate(0, 8);
+    }
     ctx.drawImage(sheet, col * size, row * size, size, size, -size / 2, -size + 2, size, size);
     ctx.restore();
     return true;
@@ -67,22 +90,34 @@ const art = (() => {
     }
   }
 
-  function hero(character, time) {
-    const {x, y, facing, swing, moving} = character;
+  function hero(character, time, weapon) {
+    const {swing, moving, push} = character;
+    const drawingBow = weapon === 'bow' && character.shotCooldown > .2 && !character.air && !character.dodge && !push;
+    const facing = drawingBow ? character.bowFacing : character.facing;
+    const progress = push ? push.time / .28 : 0;
+    const x = character.x + (push ? progress * facing.x * 16 : 0);
+    const y = character.y + (push ? progress * facing.y * 16 : 0);
     const ready = swing && swing.time < swing.windup;
     const lean = swing ? ready ? -2 : 3 * (1 - swing.time / swing.end) : 0;
     const side = Math.abs(facing.x) > .58;
     const flip = side && facing.x < 0;
     const col = side ? 1 : facing.y < 0 ? 2 : 0;
-    const stride = moving && !swing && Math.floor(time * 9) % 2 === 1;
+    const stride = moving && !swing && Math.floor(time * (character.leap || character.runTime > .24 ? 14 : 9)) % 2 === 1;
     const pose = Number(stride);
     oval(x, y, 8, 3, '#13241f78');
     const renderX = Math.round(x + facing.x * lean);
     const renderY = Math.round(y + facing.y * lean + Number(ready) - pose - character.air);
+    if (push && frame(pushSheet, 40, col, Number(progress > .48), renderX, renderY, flip)) return;
+    if (character.dodge > 0) {
+      const rotation = Math.PI * 2 * (1 - character.dodge / .17);
+      if (frame(actionSheet, 40, col, 0, renderX, renderY - 2, flip, rotation)) return;
+    }
+    if (drawingBow && side && frame(actionSheet, 40, col, 1, renderX, renderY + pose, flip)) return;
     if (swing && frame(swordSheet, 40, col, Number(!ready), renderX, renderY, flip)) return;
     if (!frame(heroSheet, 32, col, pose, renderX, renderY, flip)) {
       sprite('lari', renderX, renderY + 1, 21, 25, flip);
     }
+    if (drawingBow) bow({...character, facing});
   }
 
   function loki(x, y, time, heading, moving) {
@@ -159,10 +194,76 @@ const art = (() => {
   }
 
   function lantern(x, y, time) {
-    oval(x, y - 8, 16, 14, '#f9c57542');
+    const fire = Math.sin(time * 7 + x);
+    const glow = ctx.createRadialGradient(x, y - 14, 2, x, y - 14, 24 + fire * 2);
+    glow.addColorStop(0, '#ffcd736b');
+    glow.addColorStop(1, '#ffad5300');
+    oval(x, y - 14, 27, 27, glow);
+    if (frame(torchSheet, 32, 0, 0, x, y)) {
+      if (fire > .6) box(x + 1, y - 25, 1, 2, '#ffe9a1');
+      return;
+    }
     box(x - 4, y - 7, 8, 8, '#784e48');
     box(x - 2, y - 12, 4, 6, '#fbba61');
     box(x - 1, y - 13 + Math.floor(Math.sin(time * 8 + x)), 2, 5, '#fff1a8');
+  }
+
+  function brazier({x, y, lit}, time) {
+    if (lit) {
+      const radius = 22 + Math.sin(time * 7 + x) * 2;
+      const glow = ctx.createRadialGradient(x, y - 11, 1, x, y - 11, radius);
+      glow.addColorStop(0, '#ffbd7299');
+      glow.addColorStop(1, '#ffd68800');
+      oval(x, y - 11, radius, radius, glow);
+    }
+    oval(x, y + 1, 9, 4, '#251e39aa');
+    if (frame(brazierSheet, 32, Number(lit), 0, x, y)) return;
+    box(x - 5, y - 8, 10, 9, '#4c3c56');
+    box(x - 7, y - 11, 14, 4, '#9a765d');
+    if (lit) box(x - 2, y - 18, 4, 7, '#ffcf76');
+  }
+
+  function sluice(x, y, low) {
+    oval(x, y, 12, 5, '#21232f7d');
+    if (!frame(sluiceSheet, 32, 0, 0, x, y)) {
+      box(x - 7, y - 12, 14, 12, '#59606d');
+      oval(x, y - 13, 6, 5, '#bd975b');
+      oval(x, y - 13, 3, 3, '#454353');
+    }
+    box(x + 6, y - 6, 2, 2, low ? '#a3e7c1' : '#82bbec');
+  }
+
+  function sluiceGate(x, y, open) {
+    if (open) {
+      box(x - 12, y + 2, 24, 3, '#8e8272');
+      box(x - 10, y + 2, 20, 1, '#c2a981');
+      return;
+    }
+    if (frame(sluiceSheet, 32, 1, 0, x, y)) return;
+    for (let offset = -9; offset <= 9; offset += 4) box(x + offset, y - 11, 2, 13, '#808699');
+    box(x - 11, y - 11, 22, 2, '#bf9869');
+  }
+
+  function trailStone({x, y}, ready, time) {
+    const color = ready ? '#b7ecd6' : '#777381';
+    oval(x, y + 1, 15, 9, '#334339a8');
+    oval(x, y - 1, 14, 8, '#7c8377');
+    oval(x, y - 2, 11, 6, '#565f63');
+    for (const [dx, dy] of [[-7,0], [0,-4], [7,0], [0,3]]) box(x + dx - 1, y + dy - 1, 2, 2, color);
+    if (ready) {
+      oval(x, y - 3, 8, 4, '#b4f4c443');
+      const glint = Math.round(Math.sin(time * 4) * 7);
+      box(x + glint, y - 3, 2, 1, color);
+    }
+  }
+
+  function rabbit(x, y, escape, time) {
+    const hop = escape === undefined ? 0 : Math.floor(time * 12) % 2;
+    oval(x, y + 1, 6, 3, '#28233377');
+    if (frame(rabbitSheet, 24, hop, 0, x, y - hop * 4)) return;
+    oval(x, y - 4, 6, 4, '#b57e4b');
+    oval(x + 4, y - 6, 3, 5, '#dcad81');
+    box(x + 2, y - 13, 2, 5, '#dcad81');
   }
 
   function firefly(x, y, time, index) {
@@ -184,19 +285,33 @@ const art = (() => {
       box(x - 3, cy + 3, 6, 2, '#f26d81');
       box(x - 1, cy + 5, 2, 1, '#d84869');
     } else if (kind === 'crystal') {
+      if (active) oval(x, y - 12, 14, 11, '#91efbc35');
+      if (frame(crystalSheet, 32, Number(active), 0, x, y)) return;
       const color = active ? '#a4f0c5' : '#cc9cf9';
       box(x - 6, y, 12, 4, '#303c51');
       box(x - 2, cy - 6, 4, 13, color);
       box(x - 5, cy - 3, 10, 7, color);
       box(x - 3, cy - 3, 2, 5, '#fff3dc');
       if (active) oval(x, cy, 12, 12, '#91efbc35');
-    } else if (kind === 'rope') {
-      oval(x, y, 9, 3, '#19332777');
-      box(x - 5, y - 12, 10, 13, '#4b352e');
-      box(x - 4, y - 11, 8, 11, '#8d6141');
-      box(x - 6, y - 9, 12, 2, '#e8bc69');
-      box(x - 6, y - 6, 12, 2, '#c89353');
-      box(x - 2, y - 10, 4, 6, '#ffe094');
+    }
+  }
+
+  function rope({x, y, remaining}, close) {
+    oval(x, y + 1, 9, 3, '#19332777');
+    box(x - 5, y - 27, 10, 29, '#48332e');
+    box(x - 4, y - 26, 7, 26, '#845637');
+    box(x - 4, y - 26, 7, 2, '#e1a66a');
+    for (let segment = 0; segment < 3; segment++) {
+      if (!(remaining & (1 << segment))) continue;
+      const band = y - 9 - segment * 8;
+      box(x - 8, band, 16, 4, '#442e23');
+      box(x - 7, band, 14, 2, '#c18b50');
+      box(x - 7, band + 2, 14, 1, '#f6d483');
+      for (let offset = -5; offset < 6; offset += 4) box(x + offset, band, 1, 3, '#a4723f');
+      if (close) {
+        box(x + 7, band + 1, 2, 2, '#fff0ba');
+        box(x - 9, band + 1, 2, 2, '#fff0ba');
+      }
     }
   }
 
@@ -206,6 +321,88 @@ const art = (() => {
       silhouette(x + i, y, [[-6,1],[-4,-7],[-7,-12],[-1,-10],[1,-16],[3,-9],[7,-12],[6,0]], '#3e3144');
       box(x + i - 3, y - 5, 6, 5, '#654c55');
       box(x + i - 1, y - 10, 2, 6, '#a28268');
+    }
+  }
+
+  function sidePassage({x, y, heading}, open) {
+    for (const dy of [-19, 19]) {
+      box(x - 6, y + dy - 6, 12, 9, '#353849');
+      box(x - 5, y + dy - 6, 10, 2, '#b8a382');
+      box(x - 4, y + dy - 4, 8, 1, '#d2bb8d');
+    }
+    if (!open) {
+      for (let dy = -15; dy <= 15; dy += 10) {
+        box(x - 5, y + dy - 5, 10, 10, '#393748');
+        box(x - 4, y + dy - 4, 8, 7, '#716654');
+        box(x - 4, y + dy - 4, 7, 1, '#b09a76');
+      }
+      box(x - 2, y - 3, 4, 5, '#d5a660');
+      return;
+    }
+    for (const dx of [-8, 3]) {
+      const mark = x + dx * heading;
+      silhouette(mark, y, [[-4 * heading,-4],[2 * heading,-4],[6 * heading,0],
+        [2 * heading,4],[-4 * heading,4],[0,0]], '#e5cd94');
+    }
+  }
+
+  function secretDoor({x, y, open, kind}) {
+    if (open) {
+      box(x - 7, y + 3, 14, 3, '#7a644b');
+      box(x - 6, y + 3, 12, 1, '#c1a86b');
+      return;
+    }
+    if (kind === 'thicket' || kind === 'scent') {
+      oval(x, y, 8, 6, '#243e2f');
+      for (const dx of [-5, 0, 5]) {
+        silhouette(x + dx, y, [[-4,1],[-2,-8],[2,-12],[2,-6],[5,-4],[3,2]], '#5a6940');
+        box(x + dx - 1, y - 5, 2, 2, '#c5a960');
+      }
+      if (kind === 'scent') {
+        box(x - 2, y + 3, 3, 2, '#eadbab');
+        for (const dx of [-3, 0, 3]) box(x + dx - 1, y, 2, 2, '#dfc583');
+      }
+      return;
+    }
+    box(x - 8, y - 13, 16, 17, '#363b46');
+    box(x - 7, y - 12, 14, 4, '#85877a');
+    box(x - 7, y - 7, 14, 5, '#6e756c');
+    box(x - 7, y - 1, 14, 4, '#62645c');
+    box(x + 1, y - 11, 1, 5, '#403a42');
+    box(x - 2, y - 6, 4, 1, '#403a42');
+    box(x - 2, y - 6, 1, 6, '#403a42');
+    for (const [dx, dy] of [[-6,-9], [5,-7], [3,1]]) box(x + dx, y + dy, 3, 2, '#8fa366');
+  }
+
+  function runeGlyph(x, y, index, active) {
+    oval(x, y, 6, 5, '#272535');
+    const color = active ? '#e3fb9e' : '#eacb87';
+    if (index === 0) {
+      silhouette(x, y, [[1,-4],[-2,-4],[-4,-1],[-4,1],[-2,4],[2,4],[4,2],[0,2],[-1,0]], color);
+    } else if (index === 1) {
+      box(x - 2, y - 2, 5, 5, color);
+      for (const [dx, dy] of [[-4,0], [4,0], [0,-4], [0,4]]) box(x + dx, y + dy, 1, 1, color);
+    } else {
+      silhouette(x, y, [[0,-5],[1,-2],[4,-1],[2,1],[3,4],[0,2],[-3,4],[-2,1],[-4,-1],[-1,-2]], color);
+    }
+  }
+
+  function runeStone({x, y, order}, progress) {
+    box(x - 24, y - 14, 48, 18, '#494553');
+    box(x - 23, y - 13, 46, 13, '#777381');
+    box(x - 21, y - 12, 42, 1, '#bbac94');
+    order.forEach((index, step) => runeGlyph(x + (step - 1) * 14, y - 6, index, step < progress));
+  }
+
+  function companionPlate({x, y}, ready, held, paw) {
+    plate(x, y, held);
+    const color = held ? '#ffffca' : ready ? '#7a523e' : '#61576d';
+    if (paw) {
+      box(x - 2, y, 4, 3, color);
+      for (const dx of [-3, 0, 3]) box(x + dx - 1, y - 3, 2, 2, color);
+    } else {
+      box(x - 3, y - 2, 2, 4, color);
+      box(x + 1, y - 3, 2, 4, color);
     }
   }
 
@@ -222,6 +419,13 @@ const art = (() => {
   function bonusChest(x, y, open, time, equipment) {
     const gold = equipment ? '#83d6bc' : '#e9b56f';
     oval(x, y + 1, 11, 4, '#111b28a3');
+    if (frame(chestSheet, 32, Number(open), Number(equipment), x, y)) {
+      if (!open && Math.sin(time * 5 + x) > .5) {
+        box(x + 7, y - 19, 1, 5, '#ffeeaa');
+        box(x + 5, y - 17, 5, 1, '#ffeeaa');
+      }
+      return;
+    }
     box(x - 9, y - 8, 18, 11, '#3a2a32');
     box(x - 8, y - 5, 16, 7, '#895738');
     box(x - 8, y + 1, 16, 1, gold);
@@ -234,20 +438,96 @@ const art = (() => {
     }
   }
 
-  function cell(x, y, open) {
-    box(x - 8, y - 13, 16, 18, '#252634');
-    for (const side of [-1, 1]) {
-      box(x + side * 8 - 1, y - 16, 3, 22, '#a4a7ab');
-      box(x + side * 8 - 1, y - 13, 2, 17, '#5b6370');
+  function cell(x, y, lift) {
+    box(x - 25, y + 1, 50, 6, '#242337');
+    box(x - 21, y + 2, 42, 2, '#81838c');
+    const rise = Math.round(lift * 23);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - 22, y - 19, 44, 23);
+    ctx.clip();
+    for (let offset = -20; offset <= 20; offset += 5) {
+      box(x + offset, y - 19 - rise, 3, 23, '#2b2534');
+      box(x + offset, y - 19 - rise, 1, 23, '#9da2a9');
     }
-    box(x - 10, y - 16, 20, 3, '#a4a7ab');
-    if (open) {
-      box(x - 7, y + 3, 14, 2, '#e7ba77');
+    for (const offset of [-17, -5, 1]) {
+      box(x - 22, y + offset - rise, 44, 3, '#56566a');
+      box(x - 22, y + offset - rise, 44, 1, '#99939a');
+    }
+    box(x - 3, y - 9 - rise, 7, 8, '#bd8b55');
+    box(x - 2, y - 8 - rise, 5, 2, '#f7ce80');
+    box(x, y - 6 - rise, 2, 3, '#412939');
+    ctx.restore();
+    for (const side of [-1, 1]) {
+      const post = x + side * 23 - 3;
+      box(post, y - 20, 7, 26, '#38374e');
+      for (let row = 0; row < 4; row++) {
+        box(post + 1, y - 19 + row * 6, 5, 5, '#6e6d80');
+        box(post + 1, y - 19 + row * 6, 4, 1, '#aaa3a0');
+      }
+    }
+    box(x - 27, y - 23, 54, 5, '#4c475c');
+    box(x - 24, y - 25, 48, 3, '#9c9193');
+    box(x - 17, y - 27, 34, 3, '#777082');
+    box(x - 3, y - 27, 6, 8, '#a49896');
+  }
+
+  function key(x, y, time) {
+    const glint = Math.sin(time * 7) > 0 ? '#ffe9a2' : '#e6b45e';
+    box(x - 4, y - 5, 5, 5, glint);
+    box(x - 3, y - 4, 3, 3, '#534054');
+    box(x + 1, y - 3, 6, 2, glint);
+    box(x + 5, y - 1, 2, 2, glint);
+  }
+
+  function vent(x, y, locked, time) {
+    box(x - 7, y - 5, 14, 11, '#81808b');
+    box(x - 6, y - 4, 12, 9, '#292335');
+    if (locked) {
+      for (const dx of [-4, 0, 4]) box(x + dx, y - 4, 1, 8, '#9d9290');
+      box(x - 5, y, 10, 1, '#6d6875');
+      oval(x, y + 11, 2, 1, Math.sin(time * 4) > 0 ? '#eab979' : '#9d744c');
+    }
+  }
+
+  function arrowTarget({x, y, active}, time) {
+    oval(x, y + 4, 9, 4, '#192c3688');
+    box(x - 2, y - 5, 4, 10, '#65473e');
+    box(x - 7, y - 12, 14, 12, '#382b34');
+    box(x - 6, y - 11, 12, 10, active ? '#e3b56a' : '#9b7055');
+    box(x - 4, y - 9, 8, 6, active ? '#ffdd85' : '#342d39');
+    box(x - 2, y - 8, 4, 4, active ? '#fff6cd' : '#ecd199');
+    if (active) oval(x, y - 6, 12 + Math.sin(time * 4) * 2, 9, '#ffd16b28');
+  }
+
+  function dig({x, y, active}, time) {
+    oval(x, y, 9, 5, '#463039a0');
+    oval(x, y - 2, 7, 4, active ? '#a47652' : '#765340');
+    if (active) {
+      box(x - 4, y - 7, 8, 7, '#e5ab58');
+      box(x - 2, y - 6, 4, 4, '#ffe8a3');
       return;
     }
-    for (let offset = -6; offset <= 6; offset += 4) box(x + offset, y - 13, 2, 17, '#9299a7');
-    box(x - 8, y - 3, 16, 2, '#555d70');
-    box(x - 2, y - 5, 4, 5, '#f2c467');
+    const mark = Math.sin(time * 4) > 0 ? '#f0ca89' : '#c19a6d';
+    for (const dx of [-3, 0, 3]) box(x + dx - 1, y - 6, 2, 2, mark);
+    box(x - 2, y - 3, 4, 2, mark);
+  }
+
+  function trap({x, y}, phase, time) {
+    box(x - 24, y - 8, 48, 16, '#292936');
+    box(x - 23, y - 7, 46, 14, '#5f5967');
+    for (let dx = -20; dx <= 20; dx += 5) box(x + dx - 1, y - 5, 2, 10, '#22242e');
+    if (phase === 'rest') return;
+    const color = phase === 'fire' ? '#ffdf96' : '#e9786e';
+    box(x - 23, y - 7, 46, 1, color);
+    box(x - 23, y + 6, 46, 1, color);
+    if (phase === 'fire') {
+      for (let dx = -21; dx <= 21; dx += 6) {
+        const height = 9 + Math.round(4 * Math.sin(time * 18 + dx));
+        silhouette(x + dx, y, [[-3,4],[-4,-1],[0,-height],[4,-2],[3,4]], '#f67a61');
+        silhouette(x + dx, y, [[-1,3],[-2,0],[0,-height + 4],[2,0],[1,3]], '#ffe0a0');
+      }
+    }
   }
 
   function plate(x, y, pressed) {
@@ -266,11 +546,14 @@ const art = (() => {
     box(x - 3, y, 6, 3, '#c0aa83');
   }
 
-  function leapStone(x, y, time) {
+  function leapStone(x, y, time, heading) {
     oval(x, y + 2, 10, 5, '#17434f');
     oval(x, y, 9, 5, '#d4d9ba');
     box(x - 5, y - 1, 10, 1, '#e9f0d5');
     if (Math.sin(time * 4) > .1) box(x - 1, y - 3, 2, 2, '#fff8bf');
+    const dx = Math.round(heading.x * 5);
+    const dy = Math.round(heading.y * 4);
+    box(x + dx - 1, y + dy - 2, 3, 2, '#58656a');
   }
 
   function projectile(arrow, color) {
@@ -319,7 +602,7 @@ const art = (() => {
     const walking = kind === 'shade' || moving ? Math.floor(time * 10 + x * .07) % 2 : 0;
     const pose = walking + (lit ? 2 : 0);
     oval(x, y, 9, 3, '#251f396f');
-    if (frame(monstersSheet, 48, monsterColumns[kind], pose, x, top, kind === 'rat' && facing?.x < 0)) return;
+    if (frame(monstersSheet, 48, monsterColumns[kind], pose, x, top, facing?.x < 0)) return;
     if (kind === 'rat') {
       box(x - 11, top - 4, 7, 2, '#9a5266');
       box(x - 12, top - 6, 2, 3, '#eb9a9b');
@@ -357,6 +640,11 @@ const art = (() => {
     const {x, y, kind, flash, aim, attackTimer} = enemy;
     oval(x, y, 9, 3, '#231f3785');
     if (kind === 'bat') {
+      const hover = Math.round(Math.sin(time * 9 + x) * 2);
+      ctx.filter = flash ? 'brightness(1.85)' : 'none';
+      const drawn = frame(forestFoes, 32, 0, Math.floor(time * 9) % 2, x, y - hover - 3, enemy.facing?.x < 0);
+      ctx.filter = 'none';
+      if (drawn) return;
       const wing = Math.sin(time * 18 + x) > 0 ? -16 : -8;
       silhouette(x, y, [[-13,wing],[-9,wing+1],[-4,-10],[-2,-15],[2,-15],[4,-10],[9,wing+1],
         [13,wing],[10,-4],[6,-6],[3,-2],[-3,-2],[-6,-6],[-10,-4]], flash ? '#ffedd1' : '#583354');
@@ -374,6 +662,10 @@ const art = (() => {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    ctx.filter = flash ? 'brightness(1.85)' : 'none';
+    const drawn = frame(forestFoes, 32, 1, Number(attackTimer > 0), x, y, (attackTimer > 0 ? aim : enemy.facing)?.x < 0);
+    ctx.filter = 'none';
+    if (drawn) return;
     silhouette(x, y, [[-8,1],[-6,-14],[-4,-20],[2,-22],[7,-17],[7,-10],[8,1]], flash ? '#ffedd1' : '#3f5f55');
     box(x - 4, y - 15, 9, 4, '#b58362');
     box(x - 2, y - 14, 2, 1, '#ffe7a9');
@@ -399,8 +691,9 @@ const art = (() => {
     oval(x, y + 1, 21, 7, '#1913269e');
     const pose = Number(exposed) + (monster.flash > 0 ? 2 : 0);
     if (exposed) oval(x, y, 23, 8, '#f2a95a49');
-    if (!frame(monstersSheet, 48, monsterColumns.boss, pose, x, top)) {
-      fallbackBoss(monster, top, exposed);
+    const wobble = motion.matches ? 0 : Math.round(Math.sin(time * 95) * monster.flash * 15);
+    if (!frame(monstersSheet, 48, monsterColumns.boss, pose, x + wobble, top, monster.facing?.x < 0)) {
+      fallbackBoss({...monster, x: x + wobble}, top, exposed);
     }
     box(x - 21, y - 45, 42, 4, '#32233d');
     box(x - 20, y - 44, 40 * monster.hp / monster.maxHp, 2, '#f68c9d');
@@ -497,6 +790,8 @@ const art = (() => {
     box(x - 3, y - 8, 6, 1, '#795142');
   }
 
-  return {use(context) { ctx = context; }, box, oval, antonio, hero, loki, mage, lantern, firefly, item,
-    brambles, raisedBridge, bonusChest, cell, plate, block, leapStone, projectile, bow, foe, boss, sword, sign};
+  return {use(context) { ctx = context; }, box, oval, antonio, hero, loki, mage, lantern, firefly, item, rope,
+    brambles, raisedBridge, bonusChest, cell, vent, key, arrowTarget, dig, trap, plate, block, leapStone,
+    projectile, foe, boss, sword, sign, sidePassage, secretDoor, runeGlyph, runeStone, companionPlate,
+    brazier, sluice, sluiceGate, trailStone, rabbit};
 })();

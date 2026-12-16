@@ -1,6 +1,6 @@
 const tileSize = 16;
 const view = {w: 320, h: 208};
-const maxHealth = 5;
+const baseHealth = 5;
 const $ = selector => document.querySelector(selector);
 const panel = $('#panel');
 const veil = $('#veil');
@@ -21,6 +21,7 @@ const canvas = document.querySelector('canvas');
 const portrait = matchMedia('(max-width: 650px) and (orientation: portrait)');
 const handheldLandscape = matchMedia('(orientation: landscape) and (max-height: 560px)');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const reunionImage = 'assets/prologue/reencontro-abraco.webp';
 const swordMoves = [
   {windup: .07, active: .13, end: .28, reach: 31, advance: 8, from: -1.35, to: 1.30},
   {windup: .065, active: .14, end: .27, reach: 34, advance: 9, from: 1.42, to: -1.38},
@@ -76,7 +77,7 @@ function save(index) {
 }
 
 function newJournal() {
-  return {collection: new Set(), bow: false, weapon: 'sword'};
+  return {collection: new Set(), secrets: new Set(), bow: false, weapon: 'sword', waterLow: false, sluiceKey: false};
 }
 
 function readJournal() {
@@ -84,8 +85,11 @@ function readJournal() {
   try {
     const saved = JSON.parse(localStorage.getItem(journalName) || '{}');
     if (Array.isArray(saved.collection)) journal.collection = new Set(saved.collection.filter(id => Object.hasOwn(souvenirs, id)));
+    if (Array.isArray(saved.secrets)) journal.secrets = new Set(saved.secrets.filter(id => Object.hasOwn(souvenirs, id)));
     journal.bow = saved.bow === true;
     journal.weapon = journal.bow && saved.weapon === 'bow' ? 'bow' : 'sword';
+    journal.waterLow = saved.waterLow === true;
+    journal.sluiceKey = saved.sluiceKey === true;
   } catch {
     // Storage is optional when the browser blocks it.
   }
@@ -93,9 +97,9 @@ function readJournal() {
 }
 
 function saveJournal() {
-  const {collection, bow, weapon} = journey.journal;
+  const {collection, secrets, bow, weapon, waterLow, sluiceKey} = journey.journal;
   try {
-    localStorage.setItem(journalName, JSON.stringify({collection: [...collection], bow, weapon}));
+    localStorage.setItem(journalName, JSON.stringify({collection: [...collection], secrets: [...secrets], bow, weapon, waterLow, sluiceKey}));
   } catch {
     // The equipment and collection remain available during the current session.
   }
@@ -104,20 +108,27 @@ function saveJournal() {
 function makeLevel(index, journal = journey?.journal || readJournal(), freed = false) {
   journey = createJourney(index, journal, freed);
   const start = journey.areas[index].start;
-  hero = {...start, hp: maxHealth, facing: {x: 0, y: -1}, swing: null,
-    combo: 0, comboTime: 0, impact: 0, hitPause: 0, invincible: 0, dodge: 0, dodgeCooldown: 0,
+  const maxHp = baseHealth + Number(journal.collection.has('coracao'));
+  hero = {...start, hp: maxHp, maxHp, facing: {x: 0, y: -1}, swing: null,
+    combo: 0, comboTime: 0, hitPause: 0, invincible: 0, dodge: 0, dodgeCooldown: 0, runTime: 0,
     air: 0, shotCooldown: 0};
   dog = {x: hero.x + 12, y: hero.y + 5, route: [], refresh: 0};
   selectArea(journey.areas[index]);
   journey.areas.forEach(area => engine.paintTerrain(area));
+  if (index >= miranteIndex) {
+    const preload = new Image();
+    preload.src = reunionImage;
+  }
   setCamera(1);
 }
 
 function selectArea(area) {
+  if (dog.task?.target.kind === 'dogPlate') dog.task = null;
+  dog.waiting = null;
   level = area;
   screen.index = area.index;
   $('.game').dataset.scene = area.chapter.style;
-  sound.scene(area.chapter.track);
+  playAreaMusic();
 }
 
 function followRegion() {
@@ -126,9 +137,37 @@ function followRegion() {
   selectArea(area);
   if (area.index > journey.checkpoint) {
     journey.checkpoint = area.index;
-    hero.hp = Math.min(maxHealth, hero.hp + 2);
+    hero.hp = Math.min(hero.maxHp, hero.hp + 2);
     save(area.index);
   }
+}
+
+function crossSidePassage(inputX) {
+  const passage = inputX === level.sideIn?.heading ? level.sideIn :
+    level.cleared && inputX === level.sideOut?.heading ? level.sideOut : null;
+  if (!passage || Math.abs(hero.y - passage.y) >= tileSize || Math.abs(hero.x - passage.x) >= 8) return false;
+  travelTo(passage.destination, inputX);
+  return true;
+}
+
+function travelTo(destination, inputX = 0) {
+  setMode('transition');
+  hero.swing = null;
+  hero.dodge = 0;
+  hero.runTime = 0;
+  const fade = {opacity: 0};
+  const duration = motion.matches ? 1 : 115;
+  const paint = () => { veil.style.opacity = fade.opacity; };
+  engine.tween(fade, {opacity: 1, duration, onUpdate: paint, onComplete: () => {
+    hero.x = destination.x;
+    hero.y = destination.y;
+    Object.assign(dog, {x: hero.x - inputX * 7, y: hero.y + (inputX ? 0 : 8), task: null, refresh: 0});
+    followRegion();
+    setMode('play');
+    setCamera(1);
+    updateHud();
+    engine.tween(fade, {opacity: 0, duration, onUpdate: paint});
+  }});
 }
 
 function clearInput() {
@@ -143,6 +182,7 @@ function setMode(mode) {
   const playing = mode === 'play';
   $('#hud').hidden = !playing;
   $('#controls').hidden = !playing;
+  $('#pause').hidden = !playing;
   if (playing && screen.dialogueAnchor) {
     screen.dialogueAnchor = null;
     setCamera(1);
@@ -260,7 +300,7 @@ function speak(speaker, line, anchor, actions) {
   bubble.append(name, text, choices);
   const person = speaker.startsWith('Mago Albus') ? 'albus' :
     speaker === 'Monstro da Saudade' ? 'monstro' :
-      speaker === 'Antonio' ? 'antonio' : speaker === 'Lari' ? 'lari' : null;
+      speaker === 'Antonio' ? 'antonio' : speaker === 'Lari' ? 'lari' : speaker === 'Coelhinho' ? 'coelhinho' : null;
   if (person) {
     const conversation = document.createElement('div');
     conversation.className = 'conversation';
@@ -284,60 +324,113 @@ function speak(speaker, line, anchor, actions) {
   return text;
 }
 
-function meetAntonio() {
+function meetAntonio(showFinalLine = false) {
   save(completedIndex);
-  speak('Antonio', 'Eu sabia que você viria.', level.antonio, [
-    ['Continuar', () => speak('Lari', 'Besta. Desde o nosso primeiro encontro, em 29 de outubro, eu sabia que você valia a aventura.', hero, [
-      ['Abrir a carta', letter]
-    ])]
-  ]);
-}
-
-function letter() {
-  setMode('letter');
-  panel.classList.add('letter-overlay');
-  const content = document.createElement('blockquote');
-  content.className = 'letter';
-  content.textContent = 'A vida é bem melhor do seu lado! Eu te amo. ♥';
+  sound.scene('embrace');
+  setMode('ending');
+  panel.classList.add('prologue-overlay', 'ending-scene');
+  const scene = document.createElement('section');
+  scene.className = 'prologue';
+  scene.setAttribute('aria-label', 'O reencontro');
+  const picture = document.createElement('div');
+  picture.className = 'prologue-picture';
+  const illustration = new Image();
+  illustration.src = reunionImage;
+  illustration.alt = 'Lari e Antonio se abraçam no jardim ao pôr do sol, com Loki encostado nas pernas dos dois.';
+  picture.style.setProperty('--slide-art', 'url("' + illustration.src + '")');
+  picture.append(illustration);
+  const footer = document.createElement('div');
+  footer.className = 'prologue-footer';
+  const quote = document.createElement('div');
+  quote.className = 'prologue-narration reunion-quote';
+  quote.setAttribute('aria-live', 'polite');
+  const name = document.createElement('strong');
+  name.textContent = 'Antonio';
+  const line = document.createElement('p');
+  const lines = [
+    'Eu sabia que você viria. Desde o nosso primeiro encontro, em 29 de outubro, eu já queria viver outras aventuras com você.',
+    'A vida é bem melhor do seu lado! Eu te amo. ♥'
+  ];
+  line.textContent = lines[0];
+  quote.append(name, line);
   const actions = document.createElement('div');
-  actions.className = 'ending-actions';
-  for (const [label, run] of [
-    ['Lembranças · ' + journey.journal.collection.size + '/' + Object.keys(souvenirs).length, collectionBook],
-    ['Explorar trilha', () => setMode('play')], ['Jogar novamente', startPrologue]
-  ]) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.addEventListener('click', run);
-    actions.append(button);
+  actions.className = 'prologue-nav';
+  const advance = document.createElement('button');
+  advance.type = 'button';
+  advance.className = 'prologue-next';
+  advance.textContent = '>';
+  advance.setAttribute('aria-label', 'Continuar');
+  function showFarewell() {
+    line.textContent = lines[1];
+    actions.className = 'ending-actions';
+    actions.replaceChildren();
+    for (const [label, run] of [
+      ['Ver bolsa', () => pauseGame(null, () => meetAntonio(true))],
+      ['Explorar trilha', () => { sound.scene(level.chapter.track); setMode('play'); }],
+      ['Jogar novamente', startPrologue]
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.addEventListener('click', run);
+      actions.append(button);
+    }
+    actions.firstElementChild.focus({preventScroll:true});
   }
-  panel.replaceChildren(content, actions);
-  actions.firstElementChild.focus({preventScroll: true});
+  advance.addEventListener('click', showFarewell);
+  actions.append(advance);
+  footer.append(quote, actions);
+  scene.append(picture, footer);
+  panel.replaceChildren(scene);
+  if (showFinalLine) showFarewell();
+  else advance.focus({preventScroll:true});
 }
 
-function collectionBook() {
+function resumeGame() {
+  setMode('play');
+}
+
+function pauseGame(reward = null, resume = resumeGame) {
+  setMode('paused');
+  panel.classList.add('pause-overlay');
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-label', reward?.name || 'Bolsa da Lari');
+  screen.resume = resume;
   const found = journey.journal.collection;
-  const book = card('Lembranças da aventura', found.size + ' de ' + Object.keys(souvenirs).length + ' encontradas.', [
-    ['Voltar à carta', letter]
+  const book = card(reward?.name || 'Bolsa da Lari', reward?.detail || '', [
+    [reward ? 'Guardar na bolsa' : 'Voltar', resume]
   ]);
+  const gear = document.createElement('p');
+  gear.className = 'equipment-list';
+  gear.textContent = [
+    'Espada', journey.journal.bow && 'Arco e flechas', journey.journal.sluiceKey && 'Trava da comporta'
+  ].filter(Boolean).join(' · ');
+  const heading = document.createElement('h3');
+  heading.textContent = 'Lembranças · ' + found.size + '/' + Object.keys(souvenirs).length;
   const list = document.createElement('ul');
   list.className = 'souvenir-list';
-  for (const [id, souvenir] of Object.entries(souvenirs)) {
+  for (const id of found) {
+    const souvenir = souvenirs[id];
     const row = document.createElement('li');
     const mark = document.createElement('span');
     const caption = document.createElement('div');
     const name = document.createElement('strong');
     const detail = document.createElement('small');
-    const collected = found.has(id);
-    mark.textContent = collected ? souvenir.icon : '◇';
+    if (souvenir.sprite === undefined) mark.textContent = souvenir.icon;
+    else {
+      mark.className = 'souvenir-sprite';
+      mark.style.backgroundPositionX = souvenir.sprite * 50 + '%';
+    }
     mark.setAttribute('aria-hidden', 'true');
-    name.textContent = collected ? souvenir.name : 'Lembrança escondida';
-    if (collected) detail.textContent = souvenir.detail;
+    name.textContent = souvenir.name;
+    detail.textContent = souvenir.detail;
     caption.append(name, detail);
     row.append(mark, caption);
     list.append(row);
   }
-  book.insertBefore(list, book.querySelector('button'));
+  const button = book.querySelector('button');
+  for (const part of [gear, heading, list]) book.insertBefore(part, button);
 }
 
 function tileAt(x, y) {
@@ -404,8 +497,8 @@ function damage(source) {
   particles(hero.x, hero.y - 6, '#fc919e');
   if (hero.hp > 0) return;
   setMode('failed');
-  card('Tentar de novo?', 'Você retorna à entrada deste capítulo.', [
-    ['Tentar novamente', () => enter(screen.index)], ['Voltar ao início', title, true]
+  card('Tentar de novo?', 'Você volta ao último ponto salvo.', [
+    ['Tentar novamente', () => enter(journey.checkpoint)], ['Voltar ao início', title, true]
   ]);
 }
 
@@ -415,27 +508,27 @@ function swingAngle(swing, time) {
   return swing.from + (swing.to - swing.from) * eased;
 }
 
-function withinSwing(target, range, from, to) {
+function withinSwing(target, range, from, to, edge = 0) {
   const gap = distance(hero, target);
   if (gap > range) return false;
   const angle = direction(hero, target);
   const relative = Math.atan2(hero.facing.x * angle.y - hero.facing.y * angle.x,
     hero.facing.x * angle.x + hero.facing.y * angle.y);
   if (gap > 9 && (relative < Math.min(from, to) - .40 || relative > Math.max(from, to) + .40)) return false;
-  return lineClear(hero, target);
+  return lineClear(hero, target, edge);
 }
 
-function lineClear(from, to) {
+function lineClear(from, to, edge = 0) {
   const gap = distance(from, to);
   const heading = direction(from, to);
-  for (let step = 4; step < gap; step += 4) {
+  for (let step = 4; step < gap - edge; step += 4) {
     if (blocked(from.x + heading.x * step, from.y + heading.y * step, 0)) return false;
   }
   return true;
 }
 
 function attack() {
-  if (screen.mode !== 'play' || hero.dodge > 0 || hero.leap) return;
+  if (screen.mode !== 'play' || hero.dodge > 0 || hero.leap || hero.push) return;
   if (journey.journal.weapon === 'bow') {
     fireArrow();
     return;
@@ -449,7 +542,7 @@ function attack() {
 }
 
 function switchWeapon() {
-  if (screen.mode !== 'play' || !journey.journal.bow || hero.leap) return;
+  if (screen.mode !== 'play' || !journey.journal.bow || hero.leap || hero.push) return;
   journey.journal.weapon = journey.journal.weapon === 'bow' ? 'sword' : 'bow';
   hero.swing = null;
   hero.comboTime = 0;
@@ -458,10 +551,12 @@ function switchWeapon() {
 
 function fireArrow() {
   if (hero.shotCooldown > 0) return;
+  const facing = hero.facing;
+  hero.bowFacing = facing;
   hero.shotCooldown = .40;
   level.arrows.push({
-    x: hero.x + hero.facing.x * 9, y: hero.y + hero.facing.y * 9,
-    vx: hero.facing.x * 173, vy: hero.facing.y * 173, life: .85
+    x: hero.x + facing.x * 9, y: hero.y + facing.y * 9,
+    vx: facing.x * 173, vy: facing.y * 173, life: .85
   });
   sound.effect('bow');
 }
@@ -488,10 +583,12 @@ function updateSwing(dt) {
 }
 
 function strike(swing, from, to) {
+  const secret = level.secret;
+  if (secret?.kind === 'thicket' && !secret.open && withinSwing(secret, swing.reach, from, to, 10)) openSecret(secret);
   const hits = (target, range = swing.reach) =>
     !swing.hits.has(target) && withinSwing(target, range, from, to);
   for (const item of level.items) {
-    if ((item.kind === 'crystal' || item.kind === 'rope') && !item.active && hits(item)) {
+    if (item.kind === 'crystal' && !item.active && hits(item)) {
       swing.hits.add(item);
       collect(item);
     }
@@ -510,13 +607,12 @@ function strike(swing, from, to) {
     }
     enemy.hp = Math.max(0, enemy.hp - (swing.index === 2 ? 2 : 1));
     enemy.flash = .18;
-    hero.impact = .12;
     hero.hitPause = swing.index === 2 ? .06 : .035;
     const push = direction(hero, enemy);
     const knockback = swing.index === 2 ? 16 : 7;
     move(enemy, push.x * knockback, push.y * knockback);
     particles(enemy.x, enemy.y - 6, swing.index === 2 ? '#ffd788' : '#d4fff0');
-    if (!enemy.hp && hero.hp < maxHealth && !level.items.some(item => item.kind === 'heal' && !item.active)) {
+    if (!enemy.hp && hero.hp < hero.maxHp && !level.items.some(item => item.kind === 'heal' && !item.active)) {
       level.items.push({x: enemy.x, y: enemy.y, kind: 'heal', active: false});
     }
   }
@@ -534,17 +630,28 @@ function strike(swing, from, to) {
 function damageBoss(monster, amount) {
   monster.hp = Math.max(0, monster.hp - amount);
   monster.flash = .15;
-  hero.impact = .16;
   hero.hitPause = .055;
   particles(monster.x, monster.y - 12, '#fff0a6');
+  if (monster.stage === 1 && monster.hp <= monster.maxHp / 2) {
+    monster.stage = 2;
+    monster.phase = 'hunt';
+    monster.timer = 1.75;
+    monster.hp = monster.maxHp / 2;
+    level.braziers.forEach(brazier => { brazier.lit = false; });
+    level.shots = [];
+    sound.effect('locked');
+    return;
+  }
   if (monster.hp <= 0) {
     level.shots = [];
+    level.braziers.forEach(brazier => { brazier.lit = true; });
     monster.complaining = true;
+    sound.scene(level.chapter.track);
     speak('Monstro da Saudade', 'Perdi?! Que desaforo. E eu que ensaiei aquela entrada a noite toda! O Antonio está preso atrás do mirante.', monster, [
       ['Continuar', () => speak('Lari', 'Da próxima vez, ensaia pedir licença.', hero, [
         ['Continuar', () => {
           monster.complaining = false;
-          finishRegion('O monstro caiu. Siga para a prisão e liberte o Antonio.');
+          finishRegion();
           setMode('play');
         }]
       ])]
@@ -552,16 +659,103 @@ function damageBoss(monster, amount) {
   }
 }
 
-function collect(item) {
-  item.active = true;
+function lightBrazier(brazier) {
+  brazier.lit = true;
+  particles(brazier.x, brazier.y - 9, '#ffe3a0');
+  const bridge = level.bowBridge;
+  if (bridge?.beacon === brazier) {
+    journey.journal.secrets.add(bridge.chest.id);
+    saveJournal();
+    lowerBridge(level, bridge.span);
+    refreshRoutes(journey);
+    dog.refresh = 0;
+    engine.paintTerrain(level);
+    sound.effect('secret');
+    return;
+  }
   sound.effect('pick');
+  if (level.braziers.every(marker => marker.lit)) {
+    level.boss.phase = 'recover';
+    level.boss.timer = 3.2;
+    level.shots = [];
+    sound.effect('key');
+  }
+}
+
+function collect(item) {
+  if (item.kind === 'crystal' && level.runeSeal) {
+    if (item.index !== level.runeSeal.order[level.count]) {
+      for (const crystal of level.items) crystal.active = false;
+      level.count = 0;
+      sound.effect('locked');
+      particles(item.x, item.y - 10, '#cd8bb8');
+      return;
+    }
+    sound.rune(item.index);
+  } else {
+    sound.effect('pick');
+  }
+  item.active = true;
   particles(item.x, item.y - 5, '#ffdda0');
   if (item.kind === 'heal') {
-    hero.hp = Math.min(hero.hp + 1, maxHealth);
+    hero.hp = Math.min(hero.hp + 1, hero.maxHp);
     return;
   }
   level.count++;
   checkGoal();
+}
+
+function openSecret(secret, area = level) {
+  secret.open = true;
+  journey.journal.secrets.add(secret.id);
+  saveJournal();
+  refreshRoutes(journey);
+  dog.refresh = 0;
+  if (area === level) particles(secret.x, secret.y - 5, '#edd88e');
+  sound.effect('secret');
+}
+
+function takeSouvenir(id) {
+  if (journey.journal.collection.has(id)) return;
+  journey.journal.collection.add(id);
+  if (id === 'coracao') {
+    hero.maxHp++;
+    hero.hp++;
+  }
+  saveJournal();
+  sound.effect('key');
+  pauseGame(souvenirs[id]);
+}
+
+function toggleSluice() {
+  const sluice = level.sluice;
+  sluice.low = !sluice.low;
+  journey.journal.waterLow = sluice.low;
+  saveJournal();
+  setSluiceTerrain(level);
+  engine.paintTerrain(level);
+  if (blocked(dog.x, dog.y)) Object.assign(dog, {x: hero.x, y: hero.y});
+  if (sluice.low && sluice.unlatched && !level.cleared) {
+    finishRegion();
+  } else {
+    refreshRoutes(journey);
+    dog.refresh = 0;
+    sound.effect('sluice');
+  }
+}
+
+function playAreaMusic() {
+  const secret = level.secret;
+  const inside = secret?.open && Math.abs(hero.y - secret.y) < tileSize && Math.abs(hero.x - level.bonus.x) < tileSize &&
+    (hero.x - secret.x) * (level.bonus.x - secret.x) > 0;
+  const hiddenBank = level.bowBridge?.beacon.lit && Math.abs(hero.x - level.bowBridge.chest.x) < 10 &&
+    Math.abs(hero.y - level.bowBridge.chest.y) < 32;
+  const fighting = level.boss?.hp > 0 && level.boss.phase !== 'wait';
+  let cue = level.chapter.track;
+  if (fighting) cue = level.boss.stage === 2 ? 'rekindle' : 'duel';
+  else if (inside || hiddenBank) cue = 'hideaway';
+  else if (level.sluice?.low) cue = 'lowWater';
+  sound.scene(cue);
 }
 
 function pushBlock(block) {
@@ -577,8 +771,25 @@ function pushBlock(block) {
     sound.effect('locked');
     return;
   }
-  block.x = x;
-  block.y = y;
+  const heading = direction(block, {x, y});
+  const start = {x: block.x - heading.x * 13, y: block.y - heading.y * 13};
+  if (blocked(start.x, start.y)) return;
+  hero.swing = null;
+  hero.facing = heading;
+  Object.assign(hero, start);
+  hero.push = {block, x, y, heading, time: 0};
+  sound.effect('push');
+}
+
+function updatePush(dt) {
+  const push = hero.push;
+  push.time += dt;
+  if (push.time < .28) return;
+  const {block, x, y, heading} = push;
+  Object.assign(block, {x, y});
+  hero.x = x - heading.x * 13;
+  hero.y = y - heading.y * 13;
+  hero.push = null;
   refreshRoutes(journey);
   dog.refresh = 0;
   if (level.plates.every(plate => level.blocks.some(other => distance(other, plate) < 1))) {
@@ -586,8 +797,6 @@ function pushBlock(block) {
   } else if (level.plates.some(plate => distance(block, plate) < 1)) {
     particles(x, y - 5, '#ffe18b');
     sound.effect('pick');
-  } else {
-    sound.effect('push');
   }
 }
 
@@ -604,19 +813,35 @@ function resetBlocks() {
 function startLeap(stone) {
   hero.swing = null;
   hero.dodge = 0;
-  hero.leap = {from: {x: hero.x, y: hero.y}, to: stone.outlet, dogFrom: {x: dog.x, y: dog.y}, time: 0};
-  hero.facing = direction(hero, stone.outlet);
-  sound.effect('jump');
+  const heading = direction(stone, stone.outlet);
+  let runFrom = {x: stone.x - heading.x * 14, y: stone.y - heading.y * 14};
+  if (blocked(runFrom.x, runFrom.y) || hero.runTime > .24) runFrom = {x: hero.x, y: hero.y};
+  hero.leap = {runFrom, from: stone, to: stone.outlet, time: 0, runTime: hero.runTime > .24 ? .09 : .18};
+  hero.runTime = 0;
+  hero.facing = heading;
 }
 
 function updateLeap(dt) {
   const leap = hero.leap;
-  leap.time = Math.min(.46, leap.time + dt);
-  const progress = leap.time / .46;
+  leap.time += dt;
+  if (leap.time < leap.runTime) {
+    const run = leap.time / leap.runTime;
+    hero.x = leap.runFrom.x + (leap.from.x - leap.runFrom.x) * run;
+    hero.y = leap.runFrom.y + (leap.from.y - leap.runFrom.y) * run;
+    hero.moving = true;
+    updateLoki(dt);
+    return;
+  }
+  if (!leap.dogFrom) {
+    leap.dogFrom = {x: dog.x, y: dog.y};
+    sound.effect('jump');
+    particles(hero.x, hero.y, '#c1dec4');
+  }
+  const progress = Math.min(1, (leap.time - leap.runTime) / .46);
   hero.x = leap.from.x + (leap.to.x - leap.from.x) * progress;
   hero.y = leap.from.y + (leap.to.y - leap.from.y) * progress;
-  hero.air = Math.sin(progress * Math.PI) * 20;
-  dog.x = leap.dogFrom.x + (leap.to.x + 10 - leap.dogFrom.x) * progress;
+  hero.air = Math.sin(progress * Math.PI) * 26;
+  dog.x = leap.dogFrom.x + (leap.to.x - leap.dogFrom.x) * progress;
   dog.y = leap.dogFrom.y + (leap.to.y - leap.dogFrom.y) * progress;
   dog.air = Math.sin(progress * Math.PI) * 12;
   dog.facing = hero.facing;
@@ -626,8 +851,26 @@ function updateLeap(dt) {
     hero.air = dog.air = 0;
     dog.refresh = 0;
     particles(hero.x, hero.y, '#afdbcb');
-    if (leap.to.y < leap.from.y) finishRegion();
+    hero.runTime = 0;
+    if (leap.to.y < (level.top + level.chapter.water[0][1]) * tileSize) finishRegion();
   }
+}
+
+function cutRope(rope, segment) {
+  if (rope.active || distance(hero, rope) > 31 || !(rope.remaining & (1 << segment))) return;
+  rope.remaining &= ~(1 << segment);
+  sound.effect('sword');
+  particles(rope.x, rope.y - 7 - segment * 8, '#f6c981');
+  if (!rope.remaining) collect(rope);
+}
+
+function tapRope(event) {
+  if (!level.chapter.bridge || screen.mode !== 'play') return;
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.round(camera.x) + (event.clientX - rect.left) * view.w / rect.width;
+  const y = Math.round(camera.y) + (event.clientY - rect.top) * view.h / rect.height;
+  const rope = level.items.find(item => !item.active && Math.abs(item.x - x) < 13 && y > item.y - 28 && y < item.y - 3);
+  if (rope) cutRope(rope, clamp(Math.round((rope.y - y - 7) / 8), 0, 2));
 }
 
 function remainingFoes() {
@@ -643,13 +886,23 @@ function checkGoal() {
 }
 
 function nearby() {
-  const bonus = level.bonus && !journey.journal.collection.has(level.bonus.id) ? level.bonus : null;
+  const bonus = !level.secret || level.secret.open ? level.bonus : null;
+  const chests = [bonus, level.bowBridge?.beacon.lit ? level.bowBridge.chest : null, level.sluice?.low ? level.sluice.chest : null]
+    .filter(chest => chest && !journey.journal.collection.has(chest.id) && lineClear(hero, chest));
   const equipment = journey.journal.bow ? null : level.equipment;
   const finale = level.cellOpen ? level.antonio : level.cell;
   const vent = level.cellKey || dog.task ? null : level.vent;
   const blocks = level.cleared ? [] : level.blocks;
   const digs = dog.task ? [] : level.digs.filter(dig => !dig.active);
-  return [...(level.cleared ? [] : level.signs), level.mage, finale, vent, bonus, equipment, ...blocks, ...level.leaps, ...digs]
+  const ropes = level.chapter.bridge ? level.items.filter(rope => !rope.active) : [];
+  const secret = level.secret && !level.secret.open && level.secret.kind !== 'thicket' ? level.secret : null;
+  const dogPlate = level.dogPlate && !level.cleared && level.digs.every(dig => dig.active) ? level.dogPlate : null;
+  const trail = journey.journal.bow ? level.trailStone : null;
+  const latch = level.sluice?.unlatched ? null : level.sluice?.latch;
+  const rabbit = level.secret?.open && !journey.journal.collection.has('coracao') ? level.rabbit : null;
+  return [level.cleared ? null : level.resetStone, level.runeSeal, level.mage, finale, vent, ...chests, equipment, secret, dogPlate,
+    trail, level.sluice?.valve, latch, rabbit,
+    ...blocks, ...level.leaps, ...digs, ...ropes]
     .filter(target => target && distance(hero, target) < (target.kind === 'leap' ? 15 : 22))
     .sort((a, b) => distance(hero, a) - distance(hero, b))[0];
 }
@@ -659,16 +912,16 @@ function canDodge() {
 }
 
 function dodge() {
-  if (screen.mode !== 'play' || !canDodge() || hero.dodgeCooldown > 0 || hero.leap) return;
+  if (screen.mode !== 'play' || !canDodge() || hero.dodgeCooldown > 0 || hero.leap || hero.push) return;
   hero.swing = null;
   hero.dodge = .17;
-  hero.dodgeCooldown = .47;
+  hero.dodgeCooldown = journey.journal.collection.has('pluma') ? .36 : .47;
   hero.invincible = Math.max(hero.invincible, .21);
   particles(hero.x, hero.y, '#e8d8aa');
 }
 
 function interact() {
-  if (screen.mode !== 'play' || hero.leap || dog.task) return;
+  if (screen.mode !== 'play' || hero.leap || hero.push || dog.task) return;
   const target = nearby();
   if (!target) {
     dodge();
@@ -677,6 +930,45 @@ function interact() {
   switch (target.kind) {
     case 'sign':
       resetBlocks();
+      break;
+    case 'runeSeal': {
+      const glyphs = ['Lua', 'Sol', 'Estrela'];
+      const inscription = target.order.map(index => glyphs[index]).join(' → ');
+      speak('Inscrição', inscription, target, [['Continuar', resumeGame]]);
+      break;
+    }
+    case 'moss':
+      openSecret(target);
+      break;
+    case 'scent':
+      startLokiTask(target);
+      sound.effect('pick');
+      break;
+    case 'trailStone':
+      travelTo(target.destination);
+      break;
+    case 'valve':
+      toggleSluice();
+      break;
+    case 'latch':
+      level.sluice.unlatched = true;
+      journey.journal.sluiceKey = true;
+      saveJournal();
+      sound.effect('key');
+      pauseGame({name: 'Trava da comporta', detail: 'Ela libera a grade do túnel que fica submerso quando a água sobe.'});
+      break;
+    case 'rabbit':
+      speak('Coelhinho', 'Eu me escondi aqui quando as sombras chegaram. Obrigado por me achar. Achei isto no pomar e queria que ficasse com você.', target, [
+        ['Continuar', () => {
+          target.escape = 0;
+          takeSouvenir('coracao');
+        }]
+      ]);
+      break;
+    case 'dogPlate':
+      if (dog.waiting) dog.waiting = null;
+      else startLokiTask(target);
+      sound.effect('pick');
       break;
     case 'mage':
       if (!level.cleared) {
@@ -704,18 +996,16 @@ function interact() {
       sound.effect('key');
       break;
     case 'vent':
-      dog.task = {area: level, target, path: [target, level.prisonKey, target], step: 0};
+      startLokiTask(target, [level.prisonKey, target]);
       sound.effect('pick');
       break;
     case 'dig':
-      dog.task = {area: level, target, path: [target], step: 0, digTime: .55};
+      startLokiTask(target);
       sound.effect('pick');
       break;
     case 'bonus':
-      journey.journal.collection.add(target.id);
-      saveJournal();
       particles(target.x, target.y - 6, '#ffd88d');
-      sound.effect('key');
+      takeSouvenir(target.id);
       break;
     case 'equipment':
       journey.journal.bow = true;
@@ -724,12 +1014,16 @@ function interact() {
       saveJournal();
       particles(target.x, target.y - 6, '#ffd88d');
       sound.effect('key');
+      pauseGame({name: 'Arco e flechas', detail: 'Troque de arma com ↻ ou Q.'});
       break;
     case 'block':
       pushBlock(target);
       break;
     case 'leap':
       startLeap(target);
+      break;
+    case 'rope':
+      cutRope(target, Math.log2(target.remaining & -target.remaining));
       break;
   }
 }
@@ -775,7 +1069,7 @@ function ask() {
       speak('Mago Albus', 'Você acertou, Lari. Descanse um pouco antes de seguir.', level.mage, [
         ['Recuperar corações', () => {
           level.quizReward = true;
-          hero.hp = maxHealth;
+          hero.hp = hero.maxHp;
           sound.effect('key');
           setMode('play');
         }]
@@ -797,17 +1091,19 @@ function updateBoss(dt) {
       if (distance(hero, boss) < 110) {
         boss.phase = 'hunt';
         boss.timer = 1.15;
+        level.braziers.forEach(brazier => { brazier.lit = false; });
       }
       break;
     case 'hunt': {
       if (distance(boss, hero) > 29) {
         const heading = direction(boss, hero);
+        boss.facing = heading;
         const speed = boss.hp <= 4 ? 53 : 38;
         move(boss, heading.x * speed * dt, heading.y * speed * dt);
       }
       if (boss.timer <= 0) {
         boss.phase = 'warn';
-        boss.timer = boss.hp <= 4 ? .60 : .85;
+        boss.timer = boss.hp <= 4 ? .54 : .77;
         boss.target = {x: hero.x, y: hero.y};
       }
       break;
@@ -816,7 +1112,7 @@ function updateBoss(dt) {
       if (boss.timer <= 0) {
         boss.phase = 'burst';
         boss.timer = .23;
-        const count = boss.hp <= 4 ? 8 : 5;
+        const count = boss.stage === 2 ? 8 : 5;
         const aim = Math.atan2(boss.target.y - boss.y, boss.target.x - boss.x);
         for (let i = 0; i < count; i++) {
           const angle = aim + i * Math.PI * 2 / count;
@@ -825,16 +1121,22 @@ function updateBoss(dt) {
       }
       break;
     case 'burst':
+      if (boss.stage === 1 && distance(boss, boss.target) > 9) {
+        const aim = direction(boss, boss.target);
+        boss.facing = aim;
+        move(boss, aim.x * 100 * dt, aim.y * 100 * dt);
+      }
       if (distance(hero, boss.target) < 38) damage(boss.target);
       if (boss.timer <= 0) {
-        boss.phase = 'recover';
-        boss.timer = 1.65;
+        boss.phase = boss.stage === 1 ? 'recover' : 'hunt';
+        boss.timer = boss.stage === 1 ? 1.47 : .98;
       }
       break;
     case 'recover':
       if (boss.timer <= 0) {
         boss.phase = 'hunt';
         boss.timer = boss.hp <= 4 ? .9 : 1.3;
+        if (boss.stage === 2) level.braziers.forEach(brazier => { brazier.lit = false; });
       }
       break;
   }
@@ -858,6 +1160,14 @@ function updateProjectiles(dt) {
   });
   level.arrows = level.arrows.filter(arrow => {
     if (!fly(arrow, true)) return false;
+    const boss = level.boss;
+    const braziers = level.bowBridge ? [level.bowBridge.beacon] :
+      boss?.stage === 2 && boss.hp > 0 ? level.braziers : [];
+    const brazier = braziers.find(marker => !marker.lit && distance(marker, arrow) < 10);
+    if (brazier) {
+      lightBrazier(brazier);
+      return false;
+    }
     const target = level.targets.find(target => !target.active && distance(target, arrow) < 9);
     if (target) {
       target.active = true;
@@ -878,7 +1188,6 @@ function updateProjectiles(dt) {
       }
       return false;
     }
-    const boss = level.boss;
     if (boss?.hp > 0 && distance(boss, arrow) < 16) {
       if (boss.phase === 'recover') damageBoss(boss, 1);
       else sound.effect('locked');
@@ -893,8 +1202,8 @@ function updateArcher(enemy, dt) {
     enemy.attackTimer -= dt;
     if (enemy.attackTimer <= 0) {
       const aim = enemy.aim;
-      level.shots.push({x: enemy.x, y: enemy.y, vx: aim.x * 111, vy: aim.y * 111, life: 1.2, arrow: true});
-      enemy.attackTimer = -1.0;
+      level.shots.push({x: enemy.x, y: enemy.y, vx: aim.x * 127, vy: aim.y * 127, life: 1.2, arrow: true});
+      enemy.attackTimer = -.86;
     }
     return true;
   }
@@ -902,7 +1211,8 @@ function updateArcher(enemy, dt) {
   if (distance(enemy, hero) > 122 || !lineClear(enemy, hero)) return false;
   if (enemy.attackTimer === 0) {
     enemy.aim = direction(enemy, hero);
-    enemy.attackTimer = .58;
+    enemy.facing = enemy.aim;
+    enemy.attackTimer = .51;
   }
   return true;
 }
@@ -911,24 +1221,35 @@ function updateGuard(enemy, dt) {
   if (enemy.attackTimer > 0) {
     enemy.attackTimer -= dt;
     if (enemy.attackTimer <= 0) {
-      enemy.attackTimer = -.9;
-      if (distance(enemy, hero) < 23) damage(enemy);
+      enemy.attackTimer = -.82;
+      move(enemy, enemy.facing.x * 9, enemy.facing.y * 9);
+      if (distance(enemy, hero) < 22) damage(enemy);
     }
     return true;
   }
   enemy.attackTimer = Math.min(0, enemy.attackTimer + dt);
-  if (enemy.attackTimer === 0 && distance(enemy, hero) < 19) {
-    enemy.attackTimer = .43;
+  if (enemy.attackTimer === 0 && distance(enemy, hero) < 24) {
+    enemy.facing = direction(enemy, hero);
+    enemy.attackTimer = .39;
     return true;
   }
   return false;
+}
+
+function startLokiTask(target, after = []) {
+  const approach = pathTo(dog, target);
+  if (!approach.length && distance(dog, target) > 32) {
+    dog.x = hero.x;
+    dog.y = hero.y;
+  }
+  dog.task = {area: level, target, path: [...approach.slice(0, -1), target, ...after], step: 0, digTime: .55};
 }
 
 function updateLoki(dt) {
   dog.moving = false;
   const task = dog.task;
   if (!task) {
-    if (distance(dog, hero) > 16) follow(dog, hero, 84, dt);
+    if (!dog.waiting && distance(dog, hero) > 16) follow(dog, hero, 104, dt);
     return;
   }
   const {target, area} = task;
@@ -955,8 +1276,13 @@ function updateLoki(dt) {
     if (task.digTime > 0) return;
     target.active = true;
     if (area === level) particles(target.x, target.y, '#ffd787');
-    if (area.digs.every(dig => dig.active)) finishRegion(area);
+    if (!area.dogPlate && area.digs.every(dig => dig.active)) finishRegion(area);
     else sound.effect('pick');
+  } else if (target.kind === 'dogPlate') {
+    dog.waiting = target;
+    sound.effect('pick');
+  } else if (target.kind === 'scent') {
+    openSecret(target, area);
   } else {
     dog.carrying = false;
     area.cellKey = true;
@@ -967,8 +1293,8 @@ function updateLoki(dt) {
 }
 
 function trapPhase(trap) {
-  const cycle = (screen.time + trap.offset) % 2.4;
-  return cycle < 1.1 ? 'rest' : cycle < 1.8 ? 'warn' : 'fire';
+  const cycle = (screen.time + trap.offset) % 2.2;
+  return cycle < .72 ? 'rest' : cycle < 1.35 ? 'warn' : 'fire';
 }
 
 function update(dt) {
@@ -986,22 +1312,35 @@ function update(dt) {
   const dx = drag?.dx || Number(pressed('right')) - Number(pressed('left'));
   const dy = drag?.dy || Number(pressed('down')) - Number(pressed('up'));
   hero.moving = Boolean(dx || dy);
-  if (hero.dodge > 0) {
+  hero.runTime = level.leaps.length && hero.moving && !hero.swing ? hero.runTime + dt : 0;
+  if (hero.push) {
+    updatePush(dt);
+  } else if (hero.dodge > 0) {
     move(hero, hero.facing.x * 224 * dt, hero.facing.y * 224 * dt);
   } else if (hero.moving) {
     const length = Math.hypot(dx, dy);
     const liveFacing = {x: dx / length, y: dy / length};
     if (!hero.swing) hero.facing = liveFacing;
-    const speed = hero.swing ? 32 : 88;
+    const speed = hero.swing ? 32 : hero.runTime > .24 ? 126 : 88;
     move(hero, liveFacing.x * speed * dt, liveFacing.y * speed * dt);
+    const ramp = hero.runTime > .24 && level.leaps.find(stone => {
+      const heading = direction(stone, stone.outlet);
+      return distance(hero, stone) < 13 && heading.x * liveFacing.x + heading.y * liveFacing.y > .48;
+    });
+    if (ramp) startLeap(ramp);
+    if (dx && crossSidePassage(Math.sign(dx))) return;
   }
-  for (const timer of ['comboTime', 'impact', 'invincible', 'dodge', 'dodgeCooldown', 'shotCooldown']) {
+  for (const timer of ['comboTime', 'invincible', 'dodge', 'dodgeCooldown', 'shotCooldown']) {
     hero[timer] = Math.max(0, hero[timer] - dt);
   }
   followRegion();
   updateSwing(dt);
   if (screen.mode !== 'play') return;
   updateLoki(dt);
+  if (!level.cleared && level.heroPlate && dog.waiting === level.dogPlate && distance(hero, level.heroPlate) < 10) {
+    dog.waiting = null;
+    finishRegion();
+  }
   if (level.gateOpening && !level.cellOpen) {
     level.gateLift = Math.min(1, level.gateLift + dt * 2.4);
     if (level.gateLift === 1) {
@@ -1011,9 +1350,9 @@ function update(dt) {
     }
   }
   for (const trap of level.traps) {
-    if (trapPhase(trap) === 'fire' && Math.abs(hero.y - trap.y) < 10 && Math.abs(hero.x - trap.x) < 25) damage(trap);
+    if (trapPhase(trap) === 'fire' && Math.abs(hero.y - trap.y) < 12 && Math.abs(hero.x - trap.x) < 25) damage(trap);
   }
-  if (level.traps.length && hero.y < (level.top + 7) * tileSize) finishRegion();
+  if (level.rabbit?.escape !== undefined) level.rabbit.escape = Math.min(1, level.rabbit.escape + dt * 1.5);
   for (const item of level.items) {
     if (!item.active && item.kind !== 'crystal' && item.kind !== 'rope' && distance(item, hero) < 13) collect(item);
   }
@@ -1023,11 +1362,12 @@ function update(dt) {
     enemy.moving = false;
     if (enemy.kind === 'guard' && updateGuard(enemy, dt)) continue;
     if (enemy.kind === 'archer' && updateArcher(enemy, dt)) continue;
-    const target = distance(enemy, hero) < 91 ? hero : enemy.home;
-    if (distance(enemy, target) > 5) follow(enemy, target, enemy.kind === 'bat' ? 59 : 33, dt);
+    const target = distance(enemy, hero) < 103 ? hero : enemy.home;
+    if (distance(enemy, target) > 5) follow(enemy, target, enemy.kind === 'bat' ? 71 : 41, dt);
     if ((enemy.kind === 'shade' || enemy.kind === 'bat') && distance(enemy, hero) < 11) damage(enemy);
   }
   updateBoss(dt);
+  if (screen.mode === 'play') playAreaMusic();
   updateProjectiles(dt);
   level.sparks = level.sparks.filter(spark => {
     spark.life -= dt;
@@ -1052,10 +1392,11 @@ function setCamera(weight) {
 function updateHud() {
   const {chapter} = level;
   const health = $('#health');
-  if (health.dataset.hp !== String(hero.hp)) {
+  if (health.dataset.hp !== String(hero.hp) || health.dataset.capacity !== String(hero.maxHp)) {
     health.dataset.hp = hero.hp;
-    health.setAttribute('aria-label', hero.hp + ' de ' + maxHealth + ' corações de vida');
-    health.replaceChildren(...Array.from({length: maxHealth}, (_, index) => {
+    health.dataset.capacity = hero.maxHp;
+    health.setAttribute('aria-label', hero.hp + ' de ' + hero.maxHp + ' corações de vida');
+    health.replaceChildren(...Array.from({length: hero.maxHp}, (_, index) => {
       const heart = document.createElement('span');
       heart.textContent = index < hero.hp ? '♥' : '♡';
       heart.classList.toggle('lost', index >= hero.hp);
@@ -1068,14 +1409,25 @@ function updateHud() {
   if (chapter.bridge) inventory = 'Cordas ' + level.count + '/2';
   if (chapter.clearFoes && level.index !== 0) inventory = 'Inimigos ' + (level.foes.length - remainingFoes()) + '/' + level.foes.length;
   if (chapter.clearItems) inventory = 'Cristais ' + level.count + '/3';
+  if (level.sluice) inventory = level.sluice.low ? 'Nível baixo' : 'Nível alto';
   if (level.plates.length) inventory = 'Placas ' + level.plates.filter(plate => level.blocks.some(block => distance(plate, block) < 1)).length + '/2';
   if (level.targets.length) inventory = 'Lanternas ' + level.targets.filter(target => target.active).length + '/' + level.targets.length;
-  if (level.digs.length) inventory = 'Selos ' + level.digs.filter(dig => dig.active).length + '/' + level.digs.length;
-  if (level.boss?.hp > 0 && level.boss.phase !== 'wait') inventory = 'Monstro ' + level.boss.hp + '/' + level.boss.maxHp;
+  if (level.digs.length) {
+    inventory = 'Selos ' + level.digs.filter(dig => dig.active).length + '/' + level.digs.length;
+    if (level.dogPlate && level.digs.every(dig => dig.active)) {
+      inventory += '\nPlacas ' + (level.cleared ? '2' : dog.waiting === level.dogPlate ? '1' : '0') + '/2';
+    }
+  }
+  if (level.boss?.hp > 0 && level.boss.phase !== 'wait') {
+    inventory = 'Monstro ' + level.boss.hp + '/' + level.boss.maxHp;
+    if (level.boss.stage === 2) inventory += '\nChamas ' + level.braziers.filter(brazier => brazier.lit).length + '/3';
+  }
   if ($('#inventory').textContent !== inventory) $('#inventory').textContent = inventory;
   const target = nearby();
-  const verbs = {sign: 'Repor', mage: 'Falar', antonio: 'Falar', cell: level.cellKey ? 'Abrir cela' : 'Cela',
-    bonus: 'Abrir baú', equipment: 'Abrir baú', block: 'Empurrar', leap: 'Saltar', vent: 'Loki', dig: 'Farejar'};
+  const verbs = {sign: 'Repor', runeSeal: 'Ler', moss: 'Examinar', dogPlate: dog.waiting ? 'Chamar Loki' : 'Fica!',
+    scent: 'Farejar', rabbit: 'Ajudar', valve: level.sluice?.low ? 'Subir água' : 'Baixar água', latch: 'Pegar', trailStone: 'Viajar',
+    mage: 'Falar', antonio: 'Falar', cell: level.cellKey ? 'Abrir cela' : 'Cela',
+    bonus: 'Abrir baú', equipment: 'Abrir baú', block: 'Empurrar', leap: 'Correr e pular', rope: 'Cortar', vent: 'Loki', dig: 'Farejar'};
   $('#interact-label').textContent = target ? verbs[target.kind] || 'Interagir' : canDodge() ? 'Esquiva' : 'Interagir';
   const bowEquipped = journey.journal.weapon === 'bow';
   const attackLabel = $('#attack-label');
@@ -1092,6 +1444,10 @@ function updateHud() {
 function drawRegion(area, ctx, actors) {
   const {chapter} = area;
   if (!motion.matches) scenery.ripples(ctx, area.water, screen.time);
+  if (area.boss?.hp > 0 && area.boss.phase !== 'wait') {
+    art.box(0, area.top * tileSize, worldWidth * tileSize, chapter.height * tileSize,
+      area.boss.phase === 'recover' ? '#21193632' : '#190f3b62');
+  }
   if (chapter.style === 'forest' || chapter.style === 'grove') {
     for (let i = 0; i < 21; i++) {
       const u = 23 + i * 197 % 432;
@@ -1099,30 +1455,78 @@ function drawRegion(area, ctx, actors) {
       if (tileAt(u, v) === '.') art.firefly(u, v, screen.time, i);
     }
   }
-  if (area.barrier && !area.cleared) art.brambles(area.barrier.x, area.barrier.y);
+  if (area.barrier && !area.cleared && !area.sluice) art.brambles(area.barrier.x, area.barrier.y);
+  if (area.sideOut) art.sidePassage(area.sideOut, area.cleared);
+  if (area.sideIn) art.sidePassage(area.sideIn, true);
+  if (area.secret) art.secretDoor(area.secret);
+  if (area.trailStone) art.trailStone(area.trailStone, journey.journal.bow, screen.time);
+  if (area.sluice) {
+    const {valve, latch, low, unlatched} = area.sluice;
+    actors.push({y: valve.y, draw: () => art.sluice(valve.x, valve.y, low)});
+    art.sluiceGate(area.barrier.x, area.barrier.y + 2, low && unlatched);
+    if (!unlatched) art.key(latch.x, latch.y, screen.time);
+  }
+  if (area.rabbit && area.secret.open && (!journey.journal.collection.has('coracao') || area.rabbit.escape < 1)) {
+    const {x, y, escape} = area.rabbit;
+    actors.push({y, draw: () => art.rabbit(x + (escape || 0) * 35, y, escape, screen.time)});
+  }
+  if (area.runeSeal) art.runeStone(area.runeSeal, area.count);
+  if (area.dogPlate) {
+    const ready = area.digs.every(dig => dig.active);
+    art.companionPlate(area.dogPlate, ready, area.cleared || dog.waiting === area.dogPlate, true);
+    art.companionPlate(area.heroPlate, ready, area.cleared, false);
+  }
   if (chapter.bridge && !area.cleared) {
     const [left, top, width, height] = chapter.bridge;
     const sill = point([left + (width - 1) / 2, area.top + top + height]);
     art.raisedBridge(sill.x, sill.y);
   }
   if (area.boss?.hp > 0 || area.boss?.complaining) art.boss(area.boss, screen.time);
+  for (const brazier of area.braziers || (area.bowBridge ? [area.bowBridge.beacon] : [])) {
+    actors.push({y: brazier.y, draw: () => art.brazier(brazier, screen.time)});
+  }
   if (area.cell) art.cell(area.cell.x, area.cell.y, area.gateLift);
-  if (area.vent) art.vent(area.vent.x, area.vent.y - tileSize, !area.cellKey, screen.time);
+  if (area.vent) {
+    const task = dog.task;
+    const ventOpen = area.cellKey || (task?.target === area.vent && task.step >= task.path.length - 2);
+    art.vent(area.vent.x, area.vent.y - tileSize, !ventOpen, screen.time);
+  }
   if (area.prisonKey && !area.cellKey && !dog.carrying) art.key(area.prisonKey.x, area.prisonKey.y, screen.time);
   for (const target of area.targets) art.arrowTarget(target, screen.time);
   for (const trap of area.traps) art.trap(trap, trapPhase(trap), screen.time);
   for (const dig of area.digs) art.dig(dig, screen.time);
   const {collection, bow} = journey.journal;
-  if (area.bonus) art.bonusChest(area.bonus.x, area.bonus.y, collection.has(area.bonus.id), screen.time, false);
-  if (area.equipment) art.bonusChest(area.equipment.x, area.equipment.y, bow, screen.time, true);
-  for (const plate of area.plates) art.plate(plate.x, plate.y, area.blocks.some(block => distance(block, plate) < 1));
-  for (const block of area.blocks) actors.push({...block, draw: () => art.block(block.x, block.y)});
-  for (const stone of area.leaps) art.leapStone(stone.x, stone.y, screen.time);
-  for (const item of area.items) {
-    if (!item.active || item.kind === 'crystal') art.item(item.kind, item.x, item.y, screen.time, item.active);
+  for (const chest of [area.bonus, area.bowBridge?.chest, area.sluice?.chest]) {
+    if (!chest) continue;
+    const {x, y, id} = chest;
+    actors.push({y, draw: () => art.bonusChest(x, y, collection.has(id), screen.time, false)});
   }
-  for (const lantern of area.lanterns) art.lantern(lantern.x, lantern.y, screen.time);
-  for (const sign of area.signs) art.sign(sign.x, sign.y);
+  if (area.equipment) {
+    const {x, y} = area.equipment;
+    actors.push({y, draw: () => art.bonusChest(x, y, bow, screen.time, true)});
+  }
+  for (const plate of area.plates) art.plate(plate.x, plate.y, area.blocks.some(block => distance(block, plate) < 1));
+  for (const block of area.blocks) {
+    const push = hero.push?.block === block ? hero.push : null;
+    const progress = push ? push.time / .28 : 0;
+    const x = push ? block.x + (push.x - block.x) * progress : block.x;
+    const y = push ? block.y + (push.y - block.y) * progress : block.y;
+    actors.push({y, draw: () => art.block(x, y)});
+  }
+  for (const stone of area.leaps) art.leapStone(stone.x, stone.y, screen.time, direction(stone, stone.outlet));
+  for (const item of area.items) {
+    if (!item.active || item.kind === 'crystal') {
+      actors.push({y: item.y, draw: () => {
+        if (item.kind === 'rope') art.rope(item, distance(hero, item) <= 31);
+        else {
+          art.item(item.kind, item.x, item.y, screen.time, item.active);
+          if (item.kind === 'crystal' && area.runeSeal) art.runeGlyph(item.x, item.y + 4, item.index, item.active);
+        }
+      }});
+    }
+  }
+  for (const {x, y} of area.lanterns) actors.push({y, draw: () => art.lantern(x, y, screen.time)});
+  if (area.resetStone && !area.cleared) art.sign(area.resetStone.x, area.resetStone.y);
   if (area.mage) actors.push({...area.mage,
     draw: () => art.mage(area.mage.x, area.mage.y, screen.time, screen.mode === 'dialogue' && area === level)});
   if (area.antonio) actors.push({...area.antonio,
@@ -1141,10 +1545,9 @@ function drawRegion(area, ctx, actors) {
 function draw() {
   const x = Math.round(camera.x);
   const y = Math.round(camera.y);
-  const shake = motion.matches ? 0 : Math.round(hero.impact * Math.sin(screen.time * 108) * 24);
-  const ctx = engine.paintActors(x, y, shake);
+  const ctx = engine.paintActors(x, y);
   ctx.save();
-  ctx.translate(-x - shake, -y);
+  ctx.translate(-x, -y);
   const actors = [
     {y: dog.y, draw: () => {
       art.loki(dog.x, dog.y - (dog.air || 0), screen.time, dog.facing || direction(dog, hero), dog.moving);
@@ -1176,6 +1579,11 @@ function frame(now, delta) {
 }
 
 window.addEventListener('keydown', event => {
+  if (event.code === 'Escape' && !event.repeat) {
+    if (screen.mode === 'paused') screen.resume();
+    else if (screen.mode === 'play') pauseGame();
+    return;
+  }
   if (screen.mode !== 'play') return;
   if (keyMap[event.code]) {
     event.preventDefault();
@@ -1204,7 +1612,9 @@ canvas.addEventListener('pointermove', event => {
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(type, event => {
-    if (drag?.id === event.pointerId) drag = undefined;
+    if (drag?.id !== event.pointerId) return;
+    if (type === 'pointerup' && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) <= 9) tapRope(event);
+    drag = undefined;
   });
 }
 for (const button of document.querySelectorAll('[data-key]')) {
@@ -1219,13 +1629,14 @@ for (const button of document.querySelectorAll('[data-key]')) {
 $('#attack').addEventListener('click', attack);
 $('#interact').addEventListener('click', interact);
 $('#equip').addEventListener('click', switchWeapon);
+$('#pause').addEventListener('click', () => pauseGame());
 sound.bindControl($('#music'));
 function resizeView() {
   const world = $('#world');
   const ratio = world.clientWidth && world.clientHeight ? world.clientWidth / world.clientHeight : 224 / 332;
-  const height = portrait.matches ? Math.min(360, Math.round(224 / ratio)) :
-    handheldLandscape.matches ? Math.min(208, Math.round(worldWidth * tileSize / ratio)) : 208;
-  const width = portrait.matches || handheldLandscape.matches ? Math.max(1, Math.round(height * ratio)) : 320;
+  const height = handheldLandscape.matches ? Math.max(1, Math.round(340 / ratio)) :
+    portrait.matches ? Math.min(300, Math.round(176 / ratio)) : 168;
+  const width = Math.max(1, Math.min(worldWidth * tileSize, Math.round(height * ratio)));
   if (view.w === width && view.h === height) return;
   view.w = width;
   view.h = height;

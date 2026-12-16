@@ -33,6 +33,36 @@ const storyTracks = {
     bassEvery: 3, harmony: [7, 12],
     melody: [4, 7, 9, 7, 4, null, 2, 5, 7, 5, 0, null]
   },
+  runes: {
+    root: 261.63, beat: .36, duration: .83, voice: 'sine', bass: [0, -3, 2, -5, 0, -3],
+    bassEvery: 3, harmony: [7, 12], volume: .052,
+    melody: [7, 0, 4, null, 9, null, 14, 12, 9, 7, null, 4, 5, 2, null, 4, 0, null]
+  },
+  hideaway: {
+    root: 392, beat: .44, duration: 1.06, voice: 'sine', bass: [0, -5, -3, -5],
+    bassEvery: 3, harmony: [12, 7], volume: .046,
+    melody: [7, 11, 16, null, 14, null, 12, 9, 4, 7, 2, null]
+  },
+  duel: {
+    root: 146.83, beat: .235, duration: .36, voice: 'triangle', bass: [0, 0, 5, 3, -2, 0],
+    bassEvery: 4, volume: .043,
+    melody: [0, null, 12, 7, 3, 10, null, 7, 5, null, 12, 8,
+      3, 7, null, 0, 2, 5, 10, null, 7, 3, 2, null]
+  },
+  lowWater: {
+    root: 207.65, beat: .42, duration: .74, voice: 'sine', bass: [0, -4, -5, 2],
+    melody: [0, 7, null, 3, 8, null, 12, 10, 5, 7, null, 0, 2, 8, 7, null]
+  },
+  rekindle: {
+    root: 164.81, beat: .235, duration: .42, voice: 'triangle', bass: [0, 0, 3, 5, -2, 0],
+    volume: .049, melody: [0, 12, 7, 10, null, 12, 15, 7, 3, 10, 7, 5, 17, 12, null, 10, 2, 9, 14, 12, 7, 3, 2, null]
+  },
+  embrace: {
+    root: 220, beat: .51, duration: 1.38, voice: 'sine', bass: [0, 5, 2, 7, -3, 5, 7, 0],
+    bassEvery: 3, harmony: [7, 12], volume: .054,
+    melody: [12, 16, null, 17, 16, 12, 9, 14, null, 11, 7, null,
+      8, 12, 15, 17, 12, null, 14, 11, 7, 9, 4, null]
+  },
   echoes: {
     root: 174.61, beat: .23, duration: .31, voice: 'triangle', bass: [0, 3, 6, 5],
     bassEvery: 4, volume: .075, melody: [0, 7, 8, 7, 3, 5, 3, 0, 0, 5, 6, 5, 10, 8, 5, 3]

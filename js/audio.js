@@ -114,10 +114,17 @@
     bindControl,
     unlock,
     scene,
+    rune(index) {
+      if (!enabled || context?.state !== 'running') return;
+      const pitch = [523.25, 659.25, 783.99][index];
+      note(pitch, context.currentTime, .75, .11, 'sine');
+      note(pitch * 2, context.currentTime + .035, .4, .024, 'sine');
+    },
     effect(name) {
       if (!enabled || context?.state !== 'running') return;
       const effects = {sword: [280, 170], finish: [390, 245, 130], bow: [460, 260], jump: [300, 530],
-        push: [95, 70], hit: [118], pick: [520, 780], key: [392, 523, 659, 784], locked: [180, 145]};
+        push: [95, 70], hit: [118], pick: [520, 780], key: [392, 523, 659, 784], locked: [180, 145],
+        secret: [523, 659, 784, 1047, 1319], sluice: [110, 147, 131, 196]};
       effects[name].forEach((pitch, index) => note(pitch, context.currentTime + index * .07, .1, .14));
     }
   };

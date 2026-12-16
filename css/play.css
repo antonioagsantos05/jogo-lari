@@ -8,6 +8,9 @@
 .game[data-mode="play"][data-scene="grove"] { --play-ink: #28213e; --play-gold: #e1c5a2; }
 .game[data-mode="play"][data-scene="ruins"] { --play-ink: #372421; --play-gold: #ffcf99; }
 .game[data-mode="play"][data-scene="castle"] { --play-ink: #1d2c38; --play-gold: #d7daba; }
+.game[data-mode="play"][data-scene="marsh"] { --play-ink: #203d3b; --play-gold: #d7ebc7; }
+.game[data-mode="play"][data-scene="aqueduct"] { --play-ink: #303341; --play-gold: #e0d8c3; }
+.game[data-mode="play"][data-scene="orchard"] { --play-ink: #39452a; --play-gold: #f9d9a1; }
 .game[data-mode="play"][data-scene="arena"] { --play-ink: #362134; --play-gold: #f1b2a0; }
 .game[data-mode="play"][data-scene="prison"] { --play-ink: #262c38; --play-gold: #ffe0ad; }
 
@@ -24,8 +27,7 @@
   background: linear-gradient(#121a19a8, transparent);
 }
 .game[data-mode="play"] #hud > div,
-.game[data-mode="play"] #inventory,
-.game[data-mode="play"] #objective {
+.game[data-mode="play"] #inventory {
   border: 1px solid var(--play-edge);
   background-color: var(--play-ink);
   background-image: linear-gradient(135deg, var(--play-ink), color-mix(in srgb, var(--play-ink), #0e1517 25%));
@@ -60,20 +62,25 @@
   line-height: 1.4;
 }
 .game[data-mode="play"] #inventory:empty { display: none; }
-.game[data-mode="play"] #objective,
-.game[data-mode="play"] #prompt { z-index: 1; }
-.game[data-mode="play"] #objective {
-  border-radius: 4px 10px 4px 10px;
+.masthead-actions { display: flex; gap: 6px; }
+#pause { width: 42px; padding: 0; font-size: 17px; color: #fbe0a8; }
+.pause-overlay { background: #171720b8; overflow-y: auto; overscroll-behavior: contain; }
+.pause-overlay .card { width: min(100%, 440px); max-height: 100%; overflow: auto; padding: 12px; }
+.pause-overlay .card h3 { margin: 10px 0 0; font-size: 14px; color: #e8c48e; }
+.equipment-list { margin: 7px 0; color: #fff0cc; }
+.reunion-quote {
+  width: min(100%, 520px);
+  margin-inline: auto;
   padding: 7px 12px;
-  color: #fff4d5;
+  border: 1px solid #c99959;
+  color: #fff4dc;
+  background: #251914e8;
+  box-shadow: inset 0 0 0 2px #67422b;
 }
-.game[data-mode="play"] #prompt {
-  bottom: 61px;
-  border: 1px solid #fff1c9;
-  background: linear-gradient(#f0d498, #d4a56e);
-  box-shadow: 0 3px #372d2469;
-  color: #342920;
-}
+.reunion-quote strong { display: block; color: #f5d9a0; font: bold 16px Georgia, serif; }
+.reunion-quote > p { margin-top: 2px; font-size: clamp(15px, 4vw, 21px); }
+.ending-scene .ending-actions button { min-height: 42px; color: #2e211b; background: #e5bb79; }
+.ending-scene .prologue-next { grid-column: 3; }
 .game[data-mode="play"] #controls {
   border-color: var(--play-edge);
   background-color: var(--play-ink);
@@ -97,6 +104,11 @@
 }
 @media (max-width: 650px) and (orientation: portrait) {
   .game[data-mode="play"] #hud { padding: max(8px, env(safe-area-inset-top)) 8px 13px; }
+  .game:is([data-mode="play"], [data-mode="paused"], [data-mode="dialogue"], [data-mode="failed"], [data-mode="transition"]) { height: 100svh; }
+  .game:is([data-mode="paused"], [data-mode="dialogue"], [data-mode="failed"], [data-mode="transition"]) #controls[hidden] {
+    display: flex !important;
+    visibility: hidden;
+  }
   .game[data-mode="play"] #inventory { margin-top: 43px; }
   .game[data-mode="play"] .actions #interact { background: radial-gradient(ellipse at 44% 20%, #6a937b, #213e37 83%); }
   .game[data-mode="play"] .actions #attack { background: radial-gradient(ellipse at 44% 20%, #bd7251, #70283d 78%); }
@@ -106,57 +118,105 @@
 }
 
 .conversation-overlay {
-  padding: 0;
-  background: linear-gradient(transparent 25%, #17182164 61%, #14151c 100%);
+  --frame: #c99959;
+  --frame-light: #f5d9a0;
+  padding: 0 max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: linear-gradient(transparent 67%, #1c101640);
 }
 .conversation {
-  width: min(100%, 900px);
+  display: grid;
+  grid-template-columns: clamp(66px, 20vw, 124px) minmax(0, 1fr);
+  align-items: end;
+  width: min(100%, 660px);
   margin-inline: auto;
-  position: relative;
-  padding: 0 19% 13px;
 }
 .conversation-cast {
-  position: absolute;
-  inset: auto 0 0;
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  pointer-events: none;
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  display: grid;
+  border: 1px solid var(--frame-light);
+  padding: 3px;
+  background: radial-gradient(ellipse at 50% 38%, #684639, #221717 83%);
+  box-shadow: inset 0 0 0 2px #473022, 0 3px #170f14a6;
+  z-index: 1;
 }
 .conversation-portrait {
-  width: 26%;
-  height: min(245px, 52dvh);
-  object-fit: contain;
+  align-self: end;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
   object-position: center bottom;
-  filter: brightness(.65) drop-shadow(0 5px 6px #101019c9);
 }
-.conversation-portrait.speaking { filter: drop-shadow(0 5px 6px #101019c9); }
-.conversation-portrait[data-character="albus"] { transform: scaleX(-1); }
+.conversation-cast::after, .conversation .speech::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  pointer-events: none;
+  background: linear-gradient(var(--frame-light), var(--frame-light)) top left / 6px 1px,
+    linear-gradient(var(--frame-light), var(--frame-light)) top left / 1px 6px,
+    linear-gradient(var(--frame-light), var(--frame-light)) bottom right / 6px 1px,
+    linear-gradient(var(--frame-light), var(--frame-light)) bottom right / 1px 6px;
+  background-repeat: no-repeat;
+}
 .conversation .speech {
+  width: 100%;
+  max-width: none;
+  margin: 24px 0 0;
   color: #fff4dc;
-  padding: 12px 14px 13px;
-  background: linear-gradient(135deg, #32303cfa, #191e29fa);
-  border: 1px solid #a78058;
-  border-radius: 7px;
-  box-shadow: 0 5px #14121bb0, inset 0 1px #ffdea829;
+  padding: 7px 9px 7px;
+  background: linear-gradient(145deg, #35231efc, #211510fc);
+  border: 1px solid var(--frame);
+  border-left: 0;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 2px #5a3926, 0 3px #170f14a6;
 }
 .conversation .speech::before { display: none; }
-.conversation .speaker { color: #f2ce94; }
-.conversation .speech-line { line-height: 1.35; }
-.conversation .speech button { color: #231e27; background: #e3b975; }
-.conversation .speech button.secondary { color: #f5e1bd; background: #343140; }
-.speech-actions .dialogue-next {
+.conversation .speaker {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  min-height: 23px;
+  max-width: 100%;
+  padding: 2px 13px 2px 8px;
+  border: 1px solid var(--frame);
+  border-radius: 0 10px 0 0;
+  background: #38251c;
+  color: var(--frame-light);
+  font-size: clamp(13px, 3.6vw, 17px);
+  white-space: nowrap;
+}
+.conversation .speech-line { margin: 1px 0 6px; line-height: 1.27; font-size: clamp(13px, 3.6vw, 16px); }
+.conversation .speech-actions { gap: 4px; }
+.conversation .speech button {
+  min-height: 42px;
+  color: #ffe6b8;
+  background: #563821;
+  border-color: #a97748;
+  border-radius: 1px;
+  padding: 2px 7px;
+}
+.conversation .speech button.secondary { background: #382921; }
+.conversation .speech button:focus-visible { outline-color: #ffe6b8; }
+.conversation .speech-actions .dialogue-next {
   justify-self: end;
   grid-column: 1 / -1;
-  min-width: 48px;
-  padding: 0 12px;
-  border-radius: 50%;
-  font: bold 24px/1 Georgia, serif;
+  min-width: 44px;
+  padding: 0 10px;
+  font: bold 22px/1 Georgia, serif;
 }
 .ending-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .souvenir-list { display: grid; gap: 6px; padding: 0; margin: 12px 0; list-style: none; text-align: left; }
 .souvenir-list li { display: flex; gap: 10px; align-items: center; padding: 6px 10px; border: 1px solid #bd9e6250; border-radius: 5px; }
 .souvenir-list li > span { font-size: 20px; min-width: 24px; text-align: center; color: #e9cf9c; }
+.souvenir-sprite {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  background: url("../assets/scenery/reliquias.webp") no-repeat center / 300% 100%;
+  image-rendering: pixelated;
+}
 .souvenir-list small { display: block; color: #dbd7bd; }
 .actions { position: relative; }
 .game[data-mode="play"] .actions #equip {
@@ -174,10 +234,8 @@
   white-space: nowrap;
 }
 @media (max-width: 650px) and (orientation: portrait) {
-  .conversation { padding: 0 9px 11px; }
-  .conversation-cast { position: relative; }
-  .conversation-portrait { width: 36%; height: min(148px, 24dvh); }
-  .conversation .speech { margin-top: -9px; }
+  .conversation .speech-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .conversation .speech-actions button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 
 @media (orientation: landscape) and (max-height: 560px) {
@@ -189,6 +247,7 @@
     height: 100dvh;
     padding: 0;
   }
+  .game:is([data-mode="play"], [data-mode="dialogue"], [data-mode="paused"], [data-mode="transition"]) { height: 100svh; }
   .masthead {
     position: absolute;
     z-index: 4;
@@ -211,13 +270,10 @@
     pointer-events: none;
   }
   #controls button { pointer-events: auto; }
-  #controls .keyboard { display: none; }
   #controls .dpad { display: grid; grid-template: repeat(3, 38px) / repeat(3, 40px); gap: 1px; }
   #controls .actions button:not(#equip) { width: 51px; height: 51px; padding: 0; border-radius: 50%; font-size: 10px; }
   #controls .actions strong { display: block; font-size: 21px; }
   .game[data-mode="play"] #inventory { margin-top: 37px; }
-  .game[data-mode="play"] #objective { max-width: calc(100% - 276px); }
-  .game[data-mode="play"] #prompt { bottom: 58px; }
   .prologue-picture { inset: 0 43% 0 0; background: #25232a; }
   .prologue-picture::before {
     content: '';
@@ -237,6 +293,6 @@
   }
   .prologue-narration > p { font-size: clamp(16px, 3dvh, 21px); }
   .prologue-skip { min-height: 36px; left: max(8px, env(safe-area-inset-left)); }
-  .conversation-portrait { height: min(200px, 48dvh); }
+  .conversation { grid-template-columns: clamp(65px, 26dvh, 95px) minmax(0, 1fr); }
   .conversation .speech-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr)); }
 }

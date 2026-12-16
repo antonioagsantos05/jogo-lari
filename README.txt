@@ -11,16 +11,24 @@ WASD ou setas — mover
 Espaço — atacar na direção em que Lari está olhando
 E — ação do local, como conversar, abrir baú, empurrar bloco ou saltar
 Q — trocar entre espada e arco depois de encontrar o baú do equipamento
+Esc — pausar ou voltar da bolsa
 No celular, use o direcional ou arraste no cenário. A ataca e B faz a ação
 indicada na tela. Use ↻ perto do botão A para trocar de arma.
+Toque em Ⅱ para conferir o equipamento e as lembranças encontradas.
+No rio, toque nos três pontos de cada corda ou use B perto dela.
+Na correnteza, mantenha a direção rumo à rampa para correr e pular, ou use B.
 Toque três vezes para fazer dois cortes e um golpe giratório que quebra escudos.
-Albus ensina a esquiva. Depois disso, pressione Shift ou use B longe de
-personagens e placas. Para avançar, siga a trilha entre as regiões.
+Albus libera a esquiva após um quiz. Depois disso, pressione Shift ou use B
+quando não houver uma ação por perto. Algumas trilhas seguem pela lateral
+e permitem voltar pela mesma passagem. Na Encosta, procure a inscrição
+antes de tocar nos cristais. Em certos pontos, B chama Loki ou pede que fique.
+Com o arco, as pedras de trilha ligam o Jardim das Estátuas à floresta.
+No Aqueduto, a comporta alterna entre a passarela elevada e o túnel drenado.
 
 O jogo registra a região mais distante alcançada no navegador, quando o
 armazenamento está disponível. Ao continuar ou tentar novamente, você retorna
 à entrada dessa região. Equipamentos e lembranças encontradas ficam registrados
-na mesma aventura. Veja a coleção no fim, depois de libertar o Antonio.
+na mesma aventura. As passagens secretas descobertas ficam abertas.
 
 ARQUIVOS
 maps/chapters.js — cenários, posições e objetivos

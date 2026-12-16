@@ -10,12 +10,14 @@ function createJourney(checkpoint, journal, freed = false) {
     const local = coords => point([coords[0], coords[1] + top]);
     const area = {
       chapter, index, top, tiles: makeTiles(chapter, south), start: local(chapter.start),
-      items: (chapter.items || []).map(([kind, x, y]) => ({...local([x, y]), kind, active: false})),
+      items: (chapter.items || []).map(([kind, x, y], index) => ({
+        ...local([x, y]), kind, index, active: false, remaining: kind === 'rope' ? 7 : 0
+      })),
       foes: (chapter.foes || []).map(([kind, x, y]) => ({
         ...local([x, y]), home: local([x, y]), kind, hp: kind === 'guard' ? 3 : 2,
         shield: kind === 'guard', flash: 0, route: [], refresh: 0, attackTimer: 0
       })),
-      signs: chapter.blocks ? [{...local(chapter.signs[0]), kind: 'sign'}] : [],
+      resetStone: chapter.resetStone ? {...local(chapter.resetStone), kind: 'sign'} : null,
       lanterns: (chapter.lanterns || []).map(local),
       water: (chapter.water || []).map(([x, y, w, h]) => [x, y + top, w, h]),
       blocks: (chapter.blocks || []).map(coords => ({...local(coords), kind: 'block'})),
@@ -30,12 +32,45 @@ function createJourney(checkpoint, journal, freed = false) {
       cleared: false, count: 0, quiz: 0, dodgeQuestion: 0, quizReward: false,
       sparks: [], shots: [], arrows: [], cellOpen: freed, cellKey: freed, gateLift: Number(freed)
     };
-    for (const kind of ['mage', 'boss', 'antonio', 'cell', 'vent', 'prisonKey']) {
+    for (const kind of ['mage', 'boss', 'antonio', 'cell', 'vent', 'prisonKey', 'rabbit', 'trailStone']) {
       if (chapter[kind]) area[kind] = {...local(chapter[kind]), kind};
     }
     if (chapter.bonus) {
       const [id, x, y] = chapter.bonus;
       area.bonus = {...local([x, y]), kind: 'bonus', id};
+    }
+    if (chapter.secret) {
+      const {door, kind} = chapter.secret;
+      const id = area.bonus.id;
+      area.secret = {...local(door), kind, id, open: journal.secrets.has(id) || journal.collection.has(id)};
+    }
+    if (chapter.bowBridge) {
+      const {beacon, span, chest} = chapter.bowBridge;
+      const [id, x, y] = chest;
+      const lit = journal.secrets.has(id) || journal.collection.has(id);
+      area.bowBridge = {
+        beacon: {...local(beacon), lit}, span, chest: {...local([x, y]), kind: 'bonus', id}
+      };
+      if (lit) lowerBridge(area, span);
+    }
+    if (chapter.sluice) {
+      const {valve, latch, span, drain, chest} = chapter.sluice;
+      const [id, x, y] = chest;
+      area.sluice = {
+        valve: {...local(valve), kind: 'valve'}, latch: {...local(latch), kind: 'latch'},
+        span, drain, chest: {...local([x, y]), kind: 'bonus', id},
+        low: index < checkpoint || journal.waterLow, unlatched: index < checkpoint || journal.sluiceKey
+      };
+      setSluiceTerrain(area);
+      if (area.sluice.low && area.sluice.unlatched) area.cleared = true;
+    }
+    if (chapter.runeSeal) {
+      const {stone, order} = chapter.runeSeal;
+      area.runeSeal = {...local(stone), kind: 'runeSeal', order};
+    }
+    if (chapter.pairedPlates) {
+      area.dogPlate = {...local(chapter.pairedPlates.loki), kind: 'dogPlate'};
+      area.heroPlate = local(chapter.pairedPlates.lari);
     }
     if (chapter.equipment) {
       const [id, x, y] = chapter.equipment;
@@ -50,7 +85,10 @@ function createJourney(checkpoint, journal, freed = false) {
         if (!area.barrierTiles.includes(x)) area.tiles[2][x] = '#';
       }
     }
-    if (area.boss) Object.assign(area.boss, {hp: 8, maxHp: 8, phase: 'wait', timer: 0, flash: 0});
+    if (area.boss) {
+      Object.assign(area.boss, {hp: 10, maxHp: 10, phase: 'wait', stage: 1, timer: 0, flash: 0});
+      area.braziers = chapter.braziers.map(coords => ({...local(coords), lit: true}));
+    }
     if (index < checkpoint) {
       area.cleared = true;
       area.foes.forEach(foe => { foe.hp = 0; });
@@ -63,6 +101,19 @@ function createJourney(checkpoint, journal, freed = false) {
     }
     return area;
   });
+  const [homeStone, gardenStone] = areas.flatMap(area => area.trailStone ? [area.trailStone] : []);
+  homeStone.destination = {x: gardenStone.x, y: gardenStone.y};
+  gardenStone.destination = {x: homeStone.x, y: homeStone.y};
+  for (const area of areas) {
+    const exit = area.chapter.sideExit;
+    if (!exit) continue;
+    const nextArea = areas[area.index + 1];
+    const out = point([exit.out[0], exit.out[1] + area.top]);
+    const entrance = point([exit.in[0], exit.in[1] + nextArea.top]);
+    const heading = exit.out[0] === 1 ? -1 : 1;
+    area.sideOut = {...out, heading, destination: nextArea.start};
+    nextArea.sideIn = {...entrance, heading: -heading, destination: {x: out.x - heading * tileSize, y: out.y}};
+  }
   const tiles = areas.slice().reverse().flatMap(area => area.tiles);
   const world = {areas, tiles, height, checkpoint, journal, graph: null, rows: []};
   for (const area of areas) {
@@ -72,16 +123,41 @@ function createJourney(checkpoint, journal, freed = false) {
   return world;
 }
 
-function lowerBridge(area) {
-  if (!area.chapter.bridge) return;
-  const [left, top, width, height] = area.chapter.bridge;
+function fillTerrain(area, [left, top, width, height], tile) {
   for (let y = top; y < top + height; y++) {
-    for (let x = left; x < left + width; x++) area.tiles[y][x] = '=';
+    for (let x = left; x < left + width; x++) area.tiles[y][x] = tile;
   }
-  area.water = area.water.flatMap(([x, y, w, h]) => {
-    if (y !== area.top + top) return [[x, y, w, h]];
-    return [[x, y, left - x, h], [left + width, y, x + w - left - width, h]];
-  });
+}
+
+function updateWater(area) {
+  const water = [];
+  for (const [row, tiles] of area.tiles.entries()) {
+    let left = 0;
+    while (left < tiles.length) {
+      if (tiles[left] !== '~') {
+        left++;
+        continue;
+      }
+      let right = left + 1;
+      while (tiles[right] === '~') right++;
+      water.push([left, area.top + row, right - left, 1]);
+      left = right;
+    }
+  }
+  area.water = water;
+}
+
+function lowerBridge(area, span = area.chapter.bridge) {
+  if (!span) return;
+  fillTerrain(area, span, '=');
+  updateWater(area);
+}
+
+function setSluiceTerrain(area) {
+  const {drain, span, low} = area.sluice;
+  fillTerrain(area, drain, low ? ':' : '~');
+  fillTerrain(area, span, low ? '~' : '=');
+  updateWater(area);
 }
 
 function worldTile(world, x, y) {
@@ -89,6 +165,10 @@ function worldTile(world, x, y) {
   if (area && y === area.barrierRow && !area.cleared && area.barrierTiles.includes(x)) return '#';
   if (area?.cell && !area.cellOpen && Math.abs(x - Math.floor(area.cell.x / tileSize)) <= 1 &&
     y === Math.floor(area.cell.y / tileSize)) return '#';
+  const side = area?.sideOut;
+  if (side && !area.cleared && x === Math.floor(side.x / tileSize) && Math.abs(y - Math.floor(side.y / tileSize)) <= 1) return '#';
+  const secret = area?.secret;
+  if (secret && !secret.open && x === Math.floor(secret.x / tileSize) && y === Math.floor(secret.y / tileSize)) return '#';
   if (area?.blocks.some(block => Math.floor(block.x / tileSize) === x &&
     Math.floor(block.y / tileSize) === y)) return '#';
   return world.tiles[y]?.[x];

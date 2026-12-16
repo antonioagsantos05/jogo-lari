@@ -12,7 +12,10 @@
   <main class="game">
     <header class="masthead">
       <span class="wordmark">The Legend of Lari</span>
-      <button id="music" class="quiet" type="button" aria-pressed="true">♫ Som ligado</button>
+      <div class="masthead-actions">
+        <button id="music" class="quiet" type="button" aria-pressed="true">♫ Som ligado</button>
+        <button id="pause" class="quiet" type="button" aria-label="Pausar e ver a bolsa" hidden>Ⅱ</button>
+      </div>
     </header>
     <section id="world" aria-label="Área do jogo">
       <canvas width="320" height="208" aria-hidden="true"></canvas>

@@ -12,10 +12,13 @@ const scenery = (() => {
     grove: {floor: '#4c6841', texture: 'grass', path: '#b09671', border: '#6c5f52', highlight: '#e1c898', outer: '#263a3b'},
     ruins: {floor: '#605b55', texture: 'slate', path: '#817463', border: '#503f50', highlight: '#c0a584', outer: '#352e3a'},
     castle: {floor: '#344c58', texture: 'slate', path: '#415e69', border: '#293b4a', highlight: '#87b7b3', outer: '#192a35'},
+    marsh: {floor: '#234c47', texture: 'grass', path: '#7f775c', border: '#394b50', highlight: '#afaa76', outer: '#163943'},
+    aqueduct: {floor: '#393d50', texture: 'slate', path: '#576677', border: '#38364b', highlight: '#94a7ae', outer: '#27242f'},
+    orchard: {floor: '#777d42', texture: 'grass', path: '#b99167', border: '#6c5e43', highlight: '#e9c580', outer: '#35463b'},
     arena: {floor: '#49384d', texture: 'slate', path: '#543c56', border: '#352a44', highlight: '#b6767a', outer: '#2f253c'},
     prison: {floor: '#394354', texture: 'slate', path: '#4b5665', border: '#2b303f', highlight: '#9b98a6', outer: '#242833'}
   };
-  const outdoors = new Set(['forest', 'river', 'grove']);
+  const outdoors = new Set(['forest', 'river', 'grove', 'marsh', 'orchard']);
 
   const textureTiles = {};
 
@@ -240,14 +243,15 @@ const scenery = (() => {
     const textureAmount = outdoors.has(chapter.style) ? .74 : .52;
     material(ctx, floor, theme.floor, theme.texture, textureAmount);
     const curved = outdoors.has(chapter.style);
-    const pathTexture = curved ? 'earth' : chapter.boss || chapter.style === 'castle' ? 'slate' : null;
+    const pathTexture = curved ? 'earth' :
+      chapter.boss || chapter.style === 'castle' || chapter.style === 'aqueduct' ? 'slate' : null;
     material(ctx, mask(tiles, ':', curved), theme.path, pathTexture, curved ? .88 : .28);
     drawEdges(ctx, tiles, ':', theme.border, theme.highlight);
     runnerDetail(ctx, tiles, chapter.style);
 
 
     if (chapter.water) paintWater(ctx, tiles);
-    if (chapter.bridge) paintBridge(ctx, tiles);
+    if (chapter.bridge || chapter.bowBridge || chapter.sluice) paintBridge(ctx, tiles);
     if (chapter.mage) seal(ctx, chapter.mage[0] * 16 + 8, chapter.mage[1] * 16 + 8, 27, '#dfbe875f');
     if (chapter.boss) seal(ctx, chapter.boss[0] * 16 + 8, chapter.boss[1] * 16 + 8, 52, '#ebac9980');
     if (chapter.antonio) seal(ctx, chapter.antonio[0] * 16 + 8, chapter.antonio[1] * 16 + 8, 25, '#f7cb9a80');
@@ -255,7 +259,7 @@ const scenery = (() => {
     paintWalls(ctx, tiles, chapter, theme);
     if (curved) {
       for (const [x, y, size] of [[108, 88, 73], [309, 121, 74], [210, 254, 94], [356, 302, 62]]) {
-        light(ctx, x, y, size, '#ffd78d37');
+        light(ctx, x, y, size, chapter.style === 'marsh' ? '#98d4c731' : '#ffd78d37');
       }
     }
   }

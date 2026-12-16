@@ -51,9 +51,9 @@ const engine = {
     object.setY(area.top * tileSize).setSizeToFrame();
   },
 
-  paintActors(x, y, shake) {
+  paintActors(x, y) {
     const {actionLayer, cameras} = this.scene;
-    cameras.main.setScroll(x + shake, y);
+    cameras.main.setScroll(x, y);
     const ctx = actionLayer.context;
     ctx.clearRect(0, 0, actionLayer.width, actionLayer.height);
     ctx.imageSmoothingEnabled = false;
