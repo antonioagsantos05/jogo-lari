@@ -3,7 +3,8 @@ const chapters = [
   {
     name: 'Floresta dos Corações', style: 'forest', track: 'opening', height: 24,
     start: [14, 21], north: 19, clearFoes: true,
-    cabin: {front: [10, 21], footprint: [8, 18, 4, 3]},
+    cabin: {front: [10, 21], doorway: [10, 20], footprint: [8, 18, 5, 3]},
+    scenery: [['blossom', 5, 21], ['blossom', 10, 12], ['blossom', 25, 8], ['blossom', 4, 4]],
     paths: [[13, 13, 3, 10], [8, 21, 7, 2], [5, 16, 18, 3], [5, 7, 3, 11], [6, 6, 16, 3], [18, 0, 3, 8], [19, 10, 3, 8]],
     walls: [[3, 3, 4, 2], [9, 10, 5, 4], [16, 11, 2, 3], [23, 5, 5, 4], [24, 12, 3, 4],
       [4, 20, 4, 2], [2, 18, 4, 1], [2, 19, 1, 2], [3, 20, 1, 1], [28, 15, 1, 1], [28, 21, 1, 2]],
@@ -19,6 +20,7 @@ const chapters = [
   },
   {
     name: 'Rio da Bruma', style: 'river', track: 3, height: 23,
+    scenery: [['moor', 7, 13], ['moor', 23, 13], ['reeds', 4, 18], ['reeds', 26, 16]],
     start: [19, 21], north: 10,
     paths: [[18, 15, 3, 8], [6, 15, 18, 3], [14, 13, 3, 5], [14, 6, 3, 4], [9, 5, 8, 3], [9, 0, 3, 7]],
     walls: [[3, 17, 3, 3], [25, 14, 3, 4], [3, 3, 3, 3], [22, 4, 4, 2]],
@@ -28,7 +30,8 @@ const chapters = [
     bonus: ['concha', 26, 20]
   },
   {
-    name: 'Pedras da Correnteza', style: 'river', track: 'current', height: 21,
+    name: 'Pedras da Correnteza', style: 'current', track: 'current', height: 21,
+    scenery: [['ramp', 8, 12], ['ramp', 22, 9], ['reeds', 4, 14], ['ramp', 25, 15]],
     start: [10, 19], north: 10,
     paths: [[9, 14, 4, 7], [19, 4, 5, 3], [9, 4, 13, 2], [9, 0, 3, 6]],
     walls: [[3, 14, 4, 2], [24, 14, 4, 3], [24, 3, 3, 3]],
@@ -37,6 +40,7 @@ const chapters = [
   },
   {
     name: 'Clareira do Albus', style: 'grove', track: 5, height: 22,
+    scenery: [['study', 15, 6], ['study', 5, 8], ['blossom', 26, 8]],
     start: [10, 20], north: 23,
     paths: [[9, 11, 3, 11], [9, 10, 16, 3], [22, 0, 3, 12]],
     walls: [[3, 5, 4, 5], [3, 15, 4, 3], [14, 4, 4, 3], [26, 5, 2, 5], [19, 15, 5, 3],
@@ -49,6 +53,7 @@ const chapters = [
   },
   {
     name: 'Jardim das Estátuas', style: 'terrace', track: 'garden', height: 22,
+    scenery: [['statue', 5, 8], ['statue', 13, 7], ['statue', 10, 19], ['blossom', 26, 5]],
     start: [23, 20], sideExit: {out: [28, 10], in: [1, 20]},
     paths: [[22, 9, 3, 13], [7, 13, 17, 3], [17, 8, 3, 7], [23, 9, 7, 3]],
     walls: [[3, 6, 4, 4], [8, 18, 6, 2], [12, 5, 4, 2], [25, 4, 3, 3], [3, 15, 2, 2]],
@@ -60,6 +65,7 @@ const chapters = [
   },
   {
     name: 'Ruínas do Vento', style: 'ruins', track: 4, height: 24,
+    scenery: [['vane', 5, 16], ['vane', 15, 13], ['vane', 20, 10], ['vane', 26, 11]],
     start: [2, 20], north: 8,
     paths: [[22, 15, 3, 8], [8, 15, 17, 3], [7, 0, 3, 20], [8, 6, 13, 3], [0, 19, 10, 3]],
     walls: [[4, 15, 2, 4], [11, 12, 6, 2], [13, 5, 2, 1], [19, 6, 2, 2], [19, 9, 3, 3], [25, 9, 3, 4]],
@@ -73,6 +79,7 @@ const chapters = [
     name: 'Encosta dos Cristais', style: 'foothills', track: 'runes', height: 25,
     start: [8, 23], north: 17, clearItems: true,
     landmark: [15, 10],
+    scenery: [['crystal', 4, 11], ['crystal', 12, 10], ['crystal', 15, 19], ['crystal', 27, 12]],
     paths: [[7, 14, 3, 11], [6, 13, 18, 3], [21, 5, 3, 10], [11, 5, 12, 3], [16, 0, 3, 6]],
     walls: [[3, 5, 3, 9], [11, 9, 8, 2], [11, 17, 6, 4], [26, 5, 2, 11], [3, 17, 2, 4]],
     water: [[1, 2, 4, 3]],
@@ -84,6 +91,7 @@ const chapters = [
   },
   {
     name: 'Galeria dos Ecos', style: 'grotto', track: 'echoes', height: 24,
+    scenery: [['cave', 4, 6], ['cave', 10, 19], ['cave', 22, 10], ['cave', 24, 16]],
     start: [17, 22], sideExit: {out: [1, 11], in: [28, 21]}, clearFoes: true,
     paths: [[16, 15, 3, 8], [6, 14, 15, 3], [6, 5, 3, 11], [7, 5, 12, 3], [0, 10, 7, 3]],
     water: [[11, 9, 5, 4]],
@@ -95,6 +103,7 @@ const chapters = [
   {
     name: 'Cisterna das Lanternas', style: 'cistern', track: 'marsh', height: 24,
     maintenance: [5, 6],
+    scenery: [['basin', 5, 5], ['basin', 25, 8], ['basin', 23, 17], ['basin', 12, 9]],
     start: [27, 21], north: 21,
     paths: [[16, 14, 3, 9], [6, 13, 16, 3], [6, 5, 3, 10], [7, 5, 16, 3], [20, 0, 3, 7], [17, 20, 13, 3]],
     water: [[10, 8, 11, 5], [1, 9, 4, 8]],
@@ -106,6 +115,7 @@ const chapters = [
   },
   {
     name: 'Aqueduto das Sombras', style: 'aqueduct', track: 'aqueduct', height: 23,
+    scenery: [['pipe', 16, 19], ['pipe', 25, 18], ['pipe', 14, 8], ['pipe', 24, 6]],
     start: [21, 21], north: 9,
     paths: [[20, 16, 3, 7], [8, 15, 15, 3], [8, 0, 3, 17]],
     water: [[1, 8, 7, 3], [11, 8, 18, 3], [1, 12, 7, 2], [11, 12, 18, 2], [12, 4, 4, 4], [8, 3, 3, 2]],
@@ -123,6 +133,7 @@ const chapters = [
   {
     name: 'Pomar dos Rastros', style: 'cloister', track: 'orchard', height: 24,
     landmark: [15, 8],
+    scenery: [['apple', 5, 18], ['apple', 15, 16], ['apple', 8, 8], ['apple', 25, 10]],
     scentTrail: [[12, 12], [12, 10], [11, 8], [11, 5], [8, 5], [7, 5]],
     start: [9, 22], north: 17,
     paths: [[8, 13, 3, 11], [9, 12, 13, 3], [20, 6, 3, 8], [16, 0, 3, 8]],
@@ -138,6 +149,7 @@ const chapters = [
   },
   {
     name: 'Mirante da Saudade', style: 'arena', track: 2, height: 23,
+    scenery: [['obelisk', 4, 16], ['obelisk', 5, 7], ['obelisk', 25, 6], ['obelisk', 24, 16]],
     start: [17, 21], north: 14,
     paths: [[16, 15, 3, 8], [8, 6, 14, 11], [13, 0, 3, 7]],
     walls: [[2, 4, 4, 5], [3, 14, 3, 4], [24, 5, 4, 4], [23, 15, 4, 5], [10, 19, 2, 2]],
@@ -150,6 +162,7 @@ const chapters = [
 
 const reunion = {
   name: 'Prisão das Sombras', style: 'prison', track: 7, height: 19,
+  scenery: [['chain', 5, 6], ['chain', 26, 6], ['chain', 6, 14], ['chain', 22, 14]],
   start: [14, 17], antonio: [14, 5], cell: [14, 8], vent: [17, 9], prisonKey: [17, 6],
   paths: [[13, 4, 3, 15], [7, 10, 15, 3]],
   walls: [[10, 3, 9, 1], [10, 4, 1, 5], [18, 4, 1, 5], [11, 8, 2, 1], [16, 8, 2, 1],
@@ -178,6 +191,11 @@ const equipmentItems = {
 };
 
 const worldWidth = 30;
+
+const atlasPoints = [
+  [21, 87], [42, 83], [56, 75], [80, 63], [57, 55], [35, 52], [18, 41],
+  [43, 39], [68, 33], [85, 24], [59, 23], [36, 10], [69, 10]
+];
 
 function makeTiles(chapter, south) {
   const tiles = Array.from({length: chapter.height}, (_, y) => Array.from({length: worldWidth}, (_, x) =>

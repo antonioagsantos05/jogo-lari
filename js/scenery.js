@@ -3,36 +3,65 @@ const scenery = (() => {
   const sprites = new Image();
   const shrub = new Image();
   const ruins = new Image();
+  const masonry = new Image();
+  const landmarks = new Image();
   terrain.src = 'assets/scenery/terrain.webp';
   sprites.src = 'assets/scenery/props.webp';
   shrub.src = 'assets/scenery/arbusto.webp';
   ruins.src = 'assets/scenery/ruinas-musgo.webp';
+  masonry.src = 'assets/scenery/pedraria-e-flecha.webp';
+  landmarks.src = 'assets/scenery/marcos-das-regioes.webp';
 
   const textureNames = ['grass', 'earth', 'water', 'street', 'wood', 'slate'];
   const spriteNames = ['tree', 'shrub', 'rock', 'lamp', 'table', 'books', 'pillar', 'arch'];
   const styles = {
-    forest: {floor: '#355840', texture: 'grass', path: '#c0955b', border: '#67513b', highlight: '#e0ae66', outer: '#19362e'},
-    river: {floor: '#406659', texture: 'grass', path: '#a5936f', border: '#526252', highlight: '#d2bb83', outer: '#214840'},
-    grove: {floor: '#4c6841', texture: 'grass', path: '#b09671', border: '#6c5f52', highlight: '#e1c898', outer: '#263a3b'},
-    ruins: {floor: '#605b55', texture: 'slate', path: '#817463', border: '#503f50', highlight: '#c0a584', outer: '#352e3a'},
-    castle: {floor: '#344c58', texture: 'slate', path: '#415e69', border: '#293b4a', highlight: '#87b7b3', outer: '#192a35'},
-    terrace: {floor: '#62744b', texture: 'grass', path: '#897b62', border: '#554947', highlight: '#c9b48a', outer: '#343b35', foliage: .72, stone: 0},
-    foothills: {floor: '#535e58', texture: 'slate', path: '#8b826e', border: '#3b4541', highlight: '#b4bb9b', outer: '#303b37', foliage: .28, stone: 0},
-    grotto: {floor: '#343950', texture: 'slate', path: '#625575', border: '#363047', highlight: '#a28aab', outer: '#262439', stone: 2},
-    cistern: {floor: '#29544f', texture: 'slate', path: '#52736b', border: '#30494b', highlight: '#87b8a3', outer: '#203739', stone: 1},
-    aqueduct: {floor: '#393d50', texture: 'slate', path: '#576677', border: '#38364b', highlight: '#94a7ae', outer: '#27242f'},
-    cloister: {floor: '#4b4d52', texture: 'slate', path: '#776a62', border: '#45433f', highlight: '#ab9e7c', outer: '#30302f', stone: 1},
-    arena: {floor: '#49384d', texture: 'slate', path: '#543c56', border: '#352a44', highlight: '#b6767a', outer: '#2f253c'},
-    prison: {floor: '#394354', texture: 'slate', path: '#4b5665', border: '#2b303f', highlight: '#9b98a6', outer: '#242833'}
+    forest: {floor: '#3c673e', texture: 'grass', path: '#bb8453', border: '#79563c', highlight: '#ecb873', outer: '#19362e',
+      trim: '#f5ae8177', glow: '#ffc2724a', effect: 'pollen'},
+    river: {floor: '#466c65', texture: 'grass', path: '#9e9579', border: '#596960', highlight: '#c8c8a4', outer: '#214840',
+      trim: '#b6d7bb88', glow: '#a5d8ce32', effect: 'mist', water: ['#285661', '#659e97', '#c3e3ca']},
+    current: {floor: '#386960', texture: 'grass', path: '#ac956b', border: '#558279', highlight: '#d6d3a4', outer: '#1b4549',
+      trim: '#9fdde2a4', glow: '#68d7ee42', effect: 'spray', water: ['#12466a', '#297f9f', '#c2f4ec']},
+    grove: {floor: '#53664c', texture: 'grass', path: '#927878', border: '#5c576c', highlight: '#e9c5aa', outer: '#263a3b',
+      trim: '#e9c2e59d', glow: '#b39cee44', effect: 'pollen', water: ['#345b5d', '#6aa39a', '#c5c5b1']},
+    terrace: {floor: '#54744c', texture: 'grass', path: '#bd9a8e', border: '#79615f', highlight: '#e9cfac', outer: '#343b35',
+      trim: '#ffd1ccaf', glow: '#ffc0ae3c', effect: 'petals', foliage: .51, stone: 0, wallWash: '#dea7a23e'},
+    ruins: {floor: '#80654f', texture: 'earth', path: '#a8835f', border: '#5d4b48', highlight: '#d8b381', outer: '#4f3a37',
+      trim: '#eac99599', glow: '#f2bb7c4a', effect: 'wind', stone: 0, wallWash: '#af754544'},
+    foothills: {floor: '#72594b', texture: 'earth', path: '#ad8270', border: '#684c52', highlight: '#e1b89b', outer: '#4a3c42',
+      trim: '#b2eff0b0', glow: '#80dced40', effect: 'spark', foliage: .17, stone: 0, wallWash: '#b0797152', water: ['#315569', '#75a9ad', '#c2e9da']},
+    grotto: {floor: '#343450', texture: 'slate', path: '#5f5079', border: '#403454', highlight: '#a58dc6', outer: '#242039',
+      trim: '#b4a3efa0', glow: '#a874ee49', effect: 'spark', stone: 2, water: ['#272c61', '#6552a2', '#a89fec']},
+    cistern: {floor: '#305c55', texture: 'slate', path: '#628b74', border: '#34574f', highlight: '#9ccd9d', outer: '#203739',
+      trim: '#efdc9199', glow: '#e8c76c4d', effect: 'pollen', stone: 1, wallWash: '#32736756', water: ['#155257', '#3e938d', '#a4dbc5']},
+    aqueduct: {floor: '#3d4c56', texture: 'slate', path: '#60777c', border: '#33505d', highlight: '#d2b389', outer: '#272f3a',
+      trim: '#dfae7ba8', glow: '#9bc0cf34', effect: 'spray', wallWash: '#2f56664f', water: ['#203b53', '#4a7792', '#aad0d9']},
+    cloister: {floor: '#52623b', texture: 'grass', path: '#97785a', border: '#594b3c', highlight: '#d1ad76', outer: '#34392e',
+      trim: '#df9f729f', glow: '#ffb86c48', effect: 'petals', stone: 1, wallWash: '#6f80543d', water: ['#445957', '#789a82', '#c5c798']},
+    arena: {floor: '#50364b', texture: 'slate', path: '#615065', border: '#3d2b46', highlight: '#b489a3', outer: '#322333',
+      trim: '#b588a77b', glow: '#c17a9d48', effect: 'ash', wallWash: '#61345548'},
+    prison: {floor: '#374756', texture: 'slate', path: '#4b6070', border: '#293844', highlight: '#8da6ac', outer: '#242833',
+      trim: '#abb3b580', glow: '#ddbd7a51', effect: 'shaft', wallWash: '#26334978'}
   };
-  const outdoors = new Set(['forest', 'river', 'grove', 'terrace', 'foothills']);
+  const outdoors = new Set(['forest', 'river', 'current', 'grove', 'terrace', 'foothills']);
+  const landmarkNames = ['blossom', 'moor', 'ramp', 'study', 'statue', 'vane', 'crystal', 'cave',
+    'basin', 'pipe', 'apple', 'obelisk', 'chain', 'reeds'];
+  const landmarkSizes = [53, 35, 25, 53, 46, 37, 41, 37, 39, 42, 53, 40, 47, 31];
 
   const textureTiles = {};
 
   function listen(redraw) {
-    for (const image of [terrain, sprites, shrub, ruins]) {
+    for (const image of [terrain, sprites, shrub, ruins, masonry, landmarks]) {
       if (!image.complete) image.addEventListener('load', redraw, {once: true});
     }
+  }
+
+  function environmentSprite(ctx, index, x, y, size, sample = 48) {
+    if (!masonry.naturalWidth) return false;
+    const inset = (48 - sample) / 2;
+    const left = index % 3 * 48 + inset;
+    const top = Math.floor(index / 3) * 48 + inset;
+    ctx.drawImage(masonry, left, top, sample, sample, Math.round(x), Math.round(y), size, size);
+    return true;
   }
 
   function fill(ctx, x, y, width, height, color) {
@@ -249,6 +278,7 @@ const scenery = (() => {
   }
 
   function paintWalls(ctx, tiles, chapter, theme) {
+    const weathered = ['terrace', 'ruins', 'foothills', 'cloister', 'grotto'].includes(chapter.style);
     for (const [row, line] of tiles.entries()) {
       for (const [col, tile] of line.entries()) {
         if (tile !== '#') continue;
@@ -268,8 +298,17 @@ const scenery = (() => {
           }
           continue;
         }
-        if (chapter.style === 'grotto') caveStone(ctx, x, y, theme, south);
-        else stone(ctx, x, y, theme, outside, south);
+        const north = tiles[row - 1]?.[col] !== '#';
+        if (chapter.style === 'grotto' || !masonry.naturalWidth) {
+          if (chapter.style === 'grotto') caveStone(ctx, x, y, theme, south);
+          else stone(ctx, x, y, theme, outside, south);
+        } else {
+          environmentSprite(ctx, weathered ? 2 : 1, x, y, 16, 16);
+          if (north && !weathered && chapter.style !== 'cistern') environmentSprite(ctx, 5, x, y, 16, 16);
+          if (south) fill(ctx, x, y + 14, 16, 2, '#25263daa');
+          if (line[col - 1] !== '#') fill(ctx, x, y + 1, 1, 13, '#dfcbb050');
+          if (line[col + 1] !== '#') fill(ctx, x + 15, y + 1, 1, 13, '#22232da0');
+        }
         if (south && hash % 5 === 1) {
           if (theme.stone !== undefined && ruins.complete && ruins.naturalWidth) {
             const width = ruins.naturalWidth / 3;
@@ -356,5 +395,5 @@ const scenery = (() => {
     }
   }
 
-  return {listen, paint, hasProps, prop, ripples};
+  return {listen, paint, hasProps, prop, ripples, environmentSprite};
 })();

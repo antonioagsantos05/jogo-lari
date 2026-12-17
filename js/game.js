@@ -26,6 +26,7 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const appDisplay = matchMedia('(display-mode: standalone)');
 const reunionImage = 'assets/prologue/reencontro-abraco.webp';
 const pushDuration = .4;
+const dodgeDuration = .17;
 const swordMoves = [
   {windup: .07, active: .13, end: .28, reach: 31, advance: 8, from: -1.35, to: 1.30},
   {windup: .065, active: .14, end: .27, reach: 34, advance: 9, from: 1.42, to: -1.38},
@@ -333,11 +334,10 @@ function enter(index, newGame = false) {
       save(freed ? completedIndex : destination);
       makeLevel(destination, newGame ? newJournal() : journey?.journal || readJournal(), freed);
       if (newGame) saveJournal();
-      if (newGame && level.cabin && !motion.matches) {
+      if (newGame && level.cabin) {
         const {x, y} = level.cabin;
-        hero.departure = {time: 0};
-        Object.assign(hero, {x, y: y - 6, facing: {x: 0, y: 1}, moving: true});
-        Object.assign(dog, {x: x - 5, y: y - 12, facing: hero.facing, moving: true});
+        Object.assign(hero, {x, y: y - 7, facing: {x: 0, y: 1}});
+        Object.assign(dog, {x: x - 10, y: y + 4, facing: hero.facing});
         setCamera(1);
       }
       setMode('play');
@@ -405,6 +405,7 @@ function speak(speaker, line, anchor, actions) {
 }
 
 function meetAntonio(showFinalLine = false) {
+  level.cleared = true;
   save(completedIndex);
   sound.scene('embrace');
   setMode('ending');
@@ -501,6 +502,67 @@ function itemList(items, className) {
   return list;
 }
 
+function mapObjectives(area) {
+  if (area.cleared) return area.equipment && !journey.journal.bow ? ['Pegue o arco no baú do jardim.'] : [];
+  if (area.cell) {
+    if (!area.cellKey) return ['Peça ao Loki para buscar a chave pelo duto.'];
+    return [area.cellOpen ? 'Encontre o Antonio.' : 'Abra a cela.'];
+  }
+  const {chapter} = area;
+  const goals = [];
+  const count = (label, done, total) => {
+    if (done < total) goals.push(label + ' · ' + done + '/' + total);
+  };
+  if (chapter.clearFoes) {
+    if (area.items.length) count('Corações', area.count, area.items.length);
+    count(area.index === 0 ? 'Sombras derrotadas' : 'Inimigos derrotados', area.foes.filter(foe => foe.hp <= 0).length, area.foes.length);
+  }
+  if (chapter.bridge) count('Cordas cortadas', area.count, area.items.length);
+  if (chapter.leaps) goals.push('Atravesse pelas pedras da correnteza.');
+  if (area.mage) count('Aprenda a esquiva com Albus', area.dodgeQuestion, dodgeQuestions.length);
+  if (area.plates.length) {
+    count('Blocos nas placas', area.plates.filter(plate => area.blocks.some(block => distance(plate, block) < 1)).length, area.plates.length);
+    if (!journey.journal.bow) goals.push('Pegue o arco no baú do jardim.');
+  }
+  if (area.windDials.length) count('Ventos alinhados', area.windDials.filter(dial => dial.turn === dial.goal).length, area.windDials.length);
+  if (chapter.clearItems) count('Cristais ativados', area.count, area.items.length);
+  if (area.targets.length) count('Lanternas acesas', area.targets.filter(target => target.active).length, area.targets.length);
+  if (area.sluice) {
+    if (!area.sluice.unlocked) goals.push('Libere a comporta com Loki e o arco.');
+    else if (!area.sluice.unlatched) goals.push('Pegue a trava pela passarela elevada.');
+    else if (!area.sluice.low) goals.push('Baixe a água para liberar a saída.');
+  }
+  if (area.digs.length) {
+    count('Selos farejados', area.digs.filter(dig => dig.active).length, area.digs.length);
+    if (area.digs.every(dig => dig.active)) goals.push('Ative as duas placas com a Lari e o Loki.');
+  }
+  if (area.boss?.hp > 0) goals.push('Derrote o Monstro da Saudade.');
+  return goals;
+}
+
+function mapSouvenirs(area) {
+  return [area.bonus?.id, area.bowBridge?.chest.id, area.sluice?.chest.id, area.rabbit && 'coracao'].filter(Boolean);
+}
+
+function mapShortcut(area) {
+  const {bow, discoveries} = journey.journal;
+  if (area.trailStone) {
+    const place = area.index === 0 ? 'Procure a pedra a leste da cabana.' : 'Procure a pedra no sudeste do jardim.';
+    return {title: 'Pedras de trilha', destination: area.index === 0 ? chapters[gardenIndex].name : chapters[0].name,
+      found: discoveries.has('trailStones'), status: bow ? place : 'Falta encontrar o arco no Jardim das Estátuas.'};
+  }
+  if (area.maintenance) {
+    const sluice = area.maintenance.sluice;
+    const found = discoveries.has('maintenance');
+    const status = !found && !area.sluice ? 'Abra a portinhola pelo lado do Aqueduto.' :
+      sluice.low ? (area.sluice ? 'Procure a portinhola perto do baú, no túnel drenado.' : 'Procure a portinhola no noroeste da Cisterna.') :
+        sluice.unlocked ? 'Inundado. Baixe a água na comporta.' : 'Falta liberar a comporta.';
+    const destination = area.sluice ? chapters.find(chapter => chapter.maintenance).name : chapters.find(chapter => chapter.sluice).name;
+    return {title: 'Túnel da comporta', destination, found, status};
+  }
+  return null;
+}
+
 function openTravelMap(resume) {
   setMode('paused');
   panel.classList.add('pause-overlay');
@@ -511,37 +573,135 @@ function openTravelMap(resume) {
   screen.resume = back;
   const map = card('Mapa da viagem', '', [['Voltar à bolsa', back]]);
   map.classList.add('inventory-card', 'travel-map');
-  const route = document.createElement('ol');
-  route.className = 'travel-route';
+  const body = document.createElement('div');
+  body.className = 'map-body';
+  const atlas = document.createElement('div');
+  atlas.className = 'map-atlas';
+  const image = document.createElement('img');
+  image.src = 'assets/art/mapa-da-viagem.webp';
+  image.alt = 'Mapa ilustrado da floresta, dos rios e do castelo';
+  const path = document.createElement('canvas');
+  path.width = 400;
+  path.height = 500;
+  path.setAttribute('aria-hidden', 'true');
+  atlas.append(image, path);
+  const details = document.createElement('div');
+  details.className = 'map-details';
+  details.setAttribute('aria-live', 'polite');
   const {discoveries} = journey.journal;
-  for (const area of journey.areas.slice(0, journey.checkpoint + 1)) {
-    const region = document.createElement('li');
-    region.dataset.terrain = area.chapter.style;
-    region.classList.toggle('side', Boolean(area.sideIn));
-    region.textContent = area.chapter.name;
-    if (area === level) {
-      region.setAttribute('aria-current', 'location');
-      const position = document.createElement('small');
-      position.textContent = 'Você está aqui';
-      region.append(position);
+  const visited = journey.areas.slice(0, journey.checkpoint + 1);
+  const remaining = journey.areas.length - visited.length;
+  const nextArea = journey.areas[visited.length];
+  const summary = document.createElement('p');
+  summary.className = 'map-summary';
+  const shortcutsFound = Number(discoveries.has('trailStones')) + Number(discoveries.has('maintenance'));
+  summary.textContent = (remaining ? remaining + (remaining === 1 ? ' região a explorar' : ' regiões a explorar') : 'Mapa explorado') +
+    ' · Lembranças ' + journey.journal.collection.size + '/' + Object.keys(souvenirs).length + ' · ↔ ' + shortcutsFound + '/2 atalhos';
+  map.querySelector('h2').after(summary);
+  function select(area, pin, missing, total, shortcut) {
+    atlas.querySelector('.selected')?.classList.remove('selected');
+    atlas.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+    pin.classList.add('selected');
+    pin.setAttribute('aria-pressed', 'true');
+    const title = document.createElement('strong');
+    title.textContent = area === nextArea ? 'Próxima região' : area.chapter.name;
+    const status = document.createElement('span');
+    status.textContent = area === nextArea ? 'Siga pela saída da última região visitada.' :
+      area === level ? 'Você está aqui' : area.cleared ? 'Região concluída' : 'Região visitada';
+    details.replaceChildren(title, status);
+    if (area === nextArea) return;
+    const objectives = mapObjectives(area);
+    if (objectives.length) {
+      const list = document.createElement('ul');
+      list.className = 'map-objectives';
+      list.setAttribute('aria-label', 'O que falta para avançar');
+      for (const objective of objectives) {
+        const row = document.createElement('li');
+        row.textContent = objective;
+        list.append(row);
+      }
+      details.append(list);
+    } else if (area === level && area.cleared && !area.cell) {
+      const exit = document.createElement('span');
+      exit.textContent = 'Saída liberada.';
+      details.append(exit);
     }
-    if (discoveries.has('trailStones') && area.trailStone) {
-      const link = document.createElement('small');
-      link.textContent = '↔ Pedras de trilha';
-      region.append(link);
+    if (total) {
+      const loot = document.createElement('span');
+      loot.textContent = 'Lembranças · ' + (total - missing) + '/' + total + (missing ? ' encontradas' : ' completas');
+      details.append(loot);
     }
-    if (discoveries.has('maintenance') && area.maintenance) {
-      const link = document.createElement('small');
-      link.textContent = area.maintenance.sluice.low ? '↔ Túnel da comporta' : '↔ Túnel inundado';
-      region.append(link);
+    if (shortcut) {
+      const link = document.createElement('div');
+      link.className = 'map-shortcut';
+      const name = document.createElement('strong');
+      name.textContent = '↔ ' + shortcut.title + ' · ' + (shortcut.found ? 'Descoberto' : 'Por descobrir');
+      const destination = document.createElement('span');
+      destination.textContent = 'Leva a ' + shortcut.destination;
+      const condition = document.createElement('span');
+      condition.textContent = shortcut.status;
+      link.append(name, destination, condition);
+      details.append(link);
     }
-    route.append(region);
   }
-  route.tabIndex = 0;
-  route.setAttribute('aria-label', 'Regiões visitadas');
-  map.insertBefore(route, map.querySelector('button'));
-  const current = route.querySelector('[aria-current]');
-  if (current) route.scrollTop = current.offsetTop - route.clientHeight / 2;
+  for (const area of journey.areas.slice(0, visited.length + 1)) {
+    const upcoming = area === nextArea;
+    const rewards = upcoming ? [] : mapSouvenirs(area);
+    const missing = rewards.filter(id => !journey.journal.collection.has(id)).length;
+    const shortcut = upcoming ? null : mapShortcut(area);
+    const [x, y] = atlasPoints[area.index];
+    const pin = document.createElement('button');
+    pin.className = 'map-pin';
+    pin.type = 'button';
+    pin.style.left = x + '%';
+    pin.style.top = y + '%';
+    pin.setAttribute('aria-label', upcoming ? 'Próxima região' : area.chapter.name +
+      (missing ? ', lembranças pendentes' : '') + (shortcut ? ', atalho' : ''));
+    pin.setAttribute('aria-pressed', 'false');
+    pin.classList.toggle('upcoming', upcoming);
+    pin.classList.toggle('missing', missing > 0);
+    pin.classList.toggle('has-shortcut', Boolean(shortcut));
+    if (area === level) pin.setAttribute('aria-current', 'location');
+    else if (!upcoming && area.cleared) pin.classList.add('complete');
+    pin.addEventListener('click', () => select(area, pin, missing, rewards.length, shortcut));
+    atlas.append(pin);
+    if (area === level) select(area, pin, missing, rewards.length, shortcut);
+  }
+  drawAtlasRoute(path, visited, discoveries);
+  body.append(atlas, details);
+  map.insertBefore(body, map.querySelector('button'));
+}
+
+function drawAtlasRoute(canvas, visited, discoveries) {
+  const ctx = canvas.getContext('2d');
+  const pointAt = index => atlasPoints[index].map((coordinate, axis) => coordinate * (axis ? canvas.height : canvas.width) / 100);
+  const outline = indices => {
+    ctx.beginPath();
+    for (const [offset, index] of indices.entries()) ctx[offset ? 'lineTo' : 'moveTo'](...pointAt(index));
+  };
+  const frontier = Math.min(...visited.map(area => atlasPoints[area.index][1])) * canvas.height / 100;
+  if (visited.length < journey.areas.length) {
+    const mist = ctx.createLinearGradient(0, 0, 0, Math.max(1, frontier));
+    mist.addColorStop(0, '#202c40cc');
+    mist.addColorStop(.78, '#202c4080');
+    mist.addColorStop(1, '#202c4000');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, 0, canvas.width, frontier);
+  }
+  ctx.lineJoin = ctx.lineCap = 'round';
+  outline(visited.map(area => area.index));
+  ctx.strokeStyle = '#493629bb';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.strokeStyle = '#ffe2a1';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.setLineDash([4, 5]);
+  for (const [id, kind] of [['trailStones', 'trailStone'], ['maintenance', 'maintenance']]) {
+    ctx.strokeStyle = discoveries.has(id) ? '#b9fcf2' : '#b9fcf280';
+    outline(visited.filter(area => area[kind]).map(area => area.index));
+    ctx.stroke();
+  }
 }
 
 function pauseGame(reward = null, resume = resumeGame) {
@@ -588,23 +748,39 @@ function pauseGame(reward = null, resume = resumeGame) {
   addFullscreenControl(actions);
 }
 
-function tileAt(x, y, solidProps = true) {
-  return worldTile(journey, Math.floor(x / tileSize), Math.floor(y / tileSize), solidProps);
+function tileAt(x, y, solidProps = true, movingBlock = null) {
+  return worldTile(journey, Math.floor(x / tileSize), Math.floor(y / tileSize), solidProps, movingBlock);
 }
 
-function blocked(x, y, radius = 4, solidProps = true) {
+function blocked(x, y, radius = 4, solidProps = true, {overWater = false, movingBlock = null} = {}) {
   for (const dx of [-radius, radius]) {
     for (const dy of [-radius, radius]) {
-      const kind = tileAt(x + dx, y + dy, solidProps);
-      if (!kind || kind === '#' || kind === '~') return true;
+      const kind = tileAt(x + dx, y + dy, solidProps, movingBlock);
+      if (!kind || kind === '#' || (kind === '~' && !overWater)) return true;
     }
   }
   return false;
 }
 
 function move(actor, dx, dy) {
-  if (!blocked(actor.x + dx, actor.y)) actor.x += dx;
-  if (!blocked(actor.x, actor.y + dy)) actor.y += dy;
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
+  const stepX = dx / steps;
+  const stepY = dy / steps;
+  for (let step = 0; step < steps; step++) {
+    if (stepX && !blocked(actor.x + stepX, actor.y)) actor.x += stepX;
+    if (stepY && !blocked(actor.x, actor.y + stepY)) actor.y += stepY;
+  }
+}
+
+function walkableSegment(from, to, radius = 4, options) {
+  const steps = Math.max(1, Math.ceil(distance(from, to) / 3));
+  for (let i = 1; i <= steps; i++) {
+    const fraction = i / steps;
+    const x = from.x + (to.x - from.x) * fraction;
+    const y = from.y + (to.y - from.y) * fraction;
+    if (blocked(x, y, radius, true, options)) return false;
+  }
+  return true;
 }
 
 function pathTo(from, to) {
@@ -683,7 +859,7 @@ function lineClear(from, to, edge = 0) {
 }
 
 function attack() {
-  if (screen.mode !== 'play' || hero.dodge > 0 || hero.leap || hero.push || hero.departure || level.sluice?.transition) return;
+  if (screen.mode !== 'play' || hero.dodge > 0 || hero.leap || hero.push || level.sluice?.transition) return;
   if (journey.journal.weapon === 'bow') {
     fireArrow();
     return;
@@ -692,6 +868,7 @@ function attack() {
     if (hero.swing.time > hero.swing.windup) hero.swing.queued = true;
     return;
   }
+  aimWhileMoving();
   const index = hero.comboTime > 0 ? hero.combo : 0;
   hero.swing = {...swordMoves[index], index, time: 0, queued: false, hits: new Set()};
 }
@@ -707,9 +884,16 @@ function switchWeapon() {
 
 function fireArrow() {
   if (hero.shotCooldown > 0) return;
+  aimWhileMoving();
   hero.bowFacing = hero.facing;
   hero.bowShot = {area: level, remaining: .105};
   hero.shotCooldown = .44;
+}
+
+function aimWhileMoving() {
+  const {dx, dy} = movementInput();
+  const length = Math.hypot(dx, dy);
+  if (length) hero.facing = {x: dx / length, y: dy / length};
 }
 
 function releaseArrow(dt) {
@@ -1006,7 +1190,13 @@ function pushBlock(block) {
   }
   const heading = direction(block, {x, y});
   const start = {x: block.x - heading.x * 13, y: block.y - heading.y * 13};
-  if (blocked(start.x, start.y)) return;
+  const movingBlock = {movingBlock: block};
+  const end = {x: x - heading.x * 13, y: y - heading.y * 13};
+  if (!walkableSegment(hero, start) || !walkableSegment(block, {x, y}, 5, movingBlock) ||
+    !walkableSegment(start, end, 4, movingBlock)) {
+    sound.effect('locked');
+    return;
+  }
   hero.swing = null;
   hero.bowShot = null;
   hero.facing = heading;
@@ -1059,15 +1249,20 @@ function resetBlocks() {
 }
 
 function startLeap(stone) {
+  const to = stone.outlet;
+  const overWater = {overWater: true};
+  if (!walkableSegment(hero, stone) || blocked(to.x, to.y) || !walkableSegment(stone, to, 4, overWater)) {
+    sound.effect('locked');
+    return false;
+  }
   hero.swing = null;
   hero.bowShot = null;
   hero.dodge = 0;
   const heading = direction(stone, stone.outlet);
-  let runFrom = {x: stone.x - heading.x * 14, y: stone.y - heading.y * 14};
-  if (blocked(runFrom.x, runFrom.y) || hero.runTime > .24) runFrom = {x: hero.x, y: hero.y};
-  hero.leap = {runFrom, from: stone, to: stone.outlet, time: 0, runTime: hero.runTime > .24 ? .09 : .18};
+  hero.leap = {runFrom: {x: hero.x, y: hero.y}, from: stone, to, time: 0, runTime: hero.runTime > .24 ? .09 : .18};
   hero.runTime = 0;
   hero.facing = heading;
+  return true;
 }
 
 function updateLeap(dt) {
@@ -1082,7 +1277,7 @@ function updateLeap(dt) {
     return;
   }
   if (!leap.dogFrom) {
-    leap.dogFrom = {x: dog.x, y: dog.y};
+    leap.dogFrom = walkableSegment(dog, leap.to, 4, {overWater: true}) ? {x: dog.x, y: dog.y} : leap.from;
     sound.effect('jump');
     particles(hero.x, hero.y, '#c1dec4');
     markSplash(leap.from, hero.facing);
@@ -1249,20 +1444,18 @@ function canDodge() {
 }
 
 function dodge() {
-  if (screen.mode !== 'play' || !canDodge() || hero.dodgeCooldown > 0 || hero.leap || hero.push || hero.departure || level.sluice?.transition) return;
-  const {dx, dy} = movementInput();
-  const length = Math.hypot(dx, dy);
-  if (length) hero.facing = {x: dx / length, y: dy / length};
+  if (screen.mode !== 'play' || !canDodge() || hero.dodgeCooldown > 0 || hero.leap || hero.push || level.sluice?.transition) return;
+  aimWhileMoving();
   hero.bowShot = null;
   hero.swing = null;
-  hero.dodge = .17;
+  hero.dodge = dodgeDuration;
   hero.dodgeCooldown = journey.journal.collection.has('pluma') ? .36 : .47;
   hero.invincible = Math.max(hero.invincible, .21);
   particles(hero.x, hero.y, '#e8d8aa');
 }
 
 function interact() {
-  if (screen.mode !== 'play' || hero.leap || hero.push || hero.departure || level.sluice?.transition) return;
+  if (screen.mode !== 'play' || hero.leap || hero.push || level.sluice?.transition) return;
   const target = nearby();
   if (!target) {
     dodge();
@@ -1765,30 +1958,7 @@ function movementInput() {
   };
 }
 
-function updateDeparture(dt) {
-  const {x, y} = level.cabin;
-  const time = hero.departure.time += dt;
-  const right = clamp((time - .27) / .68, 0, 1);
-  const down = clamp(time / .27, 0, 1);
-  hero.x = x + (level.start.x - x) * right;
-  hero.y = y - 6 + 15 * down - 9 * right;
-  dog.x = hero.x - 5 - 8 * right;
-  dog.y = hero.y - 7 + 10 * right;
-  hero.facing = time < .27 ? {x: 0, y: 1} : {x: 1, y: 0};
-  dog.facing = hero.facing;
-  if (right === 1) {
-    hero.departure = null;
-    hero.facing = {x: 0, y: -1};
-    hero.moving = dog.moving = false;
-  }
-  setCamera(1 - Math.exp(-dt * 10));
-}
-
 function update(dt) {
-  if (hero.departure) {
-    updateDeparture(dt);
-    return;
-  }
   if (level.sluice?.transition) {
     level.sluice.transition.time += dt;
     if (level.sluice.transition.time >= .90) settleSluice();
@@ -1805,7 +1975,7 @@ function update(dt) {
   }
   const {dx, dy} = movementInput();
   hero.moving = Boolean(dx || dy);
-  hero.runTime = level.leaps.length && hero.moving && !hero.swing ? hero.runTime + dt : 0;
+  hero.runTime = level.leaps.length && hero.moving && !hero.swing && !hero.bowShot && !hero.dodge ? hero.runTime + dt : 0;
   if (hero.push) {
     updatePush(dt);
   } else if (hero.dodge > 0) {
@@ -1813,14 +1983,14 @@ function update(dt) {
   } else if (hero.moving) {
     const length = Math.hypot(dx, dy);
     const liveFacing = {x: dx / length, y: dy / length};
-    if (!hero.swing) hero.facing = liveFacing;
-    const speed = hero.swing || hero.bowShot ? 32 : hero.runTime > .24 ? 126 : 88;
+    if (!hero.swing && !hero.bowShot) hero.facing = liveFacing;
+    const speed = hero.swing ? 74 : hero.bowShot ? 80 : hero.runTime > .24 ? 126 : 88;
     move(hero, liveFacing.x * speed * dt, liveFacing.y * speed * dt);
     const ramp = hero.runTime > .24 && level.leaps.find(stone => {
       const heading = direction(stone, stone.outlet);
       return distance(hero, stone) < 13 && heading.x * liveFacing.x + heading.y * liveFacing.y > .48;
     });
-    if (ramp) startLeap(ramp);
+    if (ramp && startLeap(ramp)) return;
     if (dx && crossSidePassage(Math.sign(dx))) return;
   }
   for (const timer of ['comboTime', 'invincible', 'dodge', 'dodgeCooldown', 'shotCooldown']) {
@@ -1948,7 +2118,7 @@ function updateHud() {
 
 function drawRegion(area, ctx, actors) {
   const {chapter} = area;
-  if (area.cabin) actors.push({y: area.cabin.y, draw: () => art.cabin(area.cabin, screen.time)});
+  if (area.cabin) actors.push({y: area.cabin.y - 9, draw: () => art.cabin(area.cabin, screen.time)});
   if (area.landmark) actors.push({y: area.landmark.y, draw: () => art.castleTower(area.landmark, chapter.style === 'cloister')});
   if (!motion.matches) scenery.ripples(ctx, area.water, screen.time, Boolean(chapter.leaps));
   if (area.splash && screen.time - area.splash.start < .55) {
@@ -2135,7 +2305,7 @@ window.addEventListener('keydown', event => {
   if (keyMap[event.code]) {
     event.preventDefault();
     keyboard.add(keyMap[event.code]);
-  } else if (event.code === 'Space' && !event.target.closest?.('button')) {
+  } else if (event.code === 'Space' && (keyboard.size || !event.target.closest?.('button'))) {
     event.preventDefault();
     if (!event.repeat) attack();
   } else if (event.code === 'KeyE' && !event.repeat) interact();
@@ -2190,7 +2360,15 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     if (touches.delete(event.pointerId)) dpad.removeAttribute('data-held');
   });
 }
-$('#attack').addEventListener('click', attack);
+const attackButton = $('#attack');
+attackButton.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  attack();
+});
+attackButton.addEventListener('click', event => {
+  if (event.detail === 0) attack();
+});
 const interactButton = $('#interact');
 let directTouch = false;
 interactButton.addEventListener('pointerdown', event => {

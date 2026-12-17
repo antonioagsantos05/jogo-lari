@@ -33,7 +33,7 @@ function createJourney(checkpoint, journal, freed = false) {
         {...local(entry), kind: 'leap', outlet: local(exit)},
         {...local(exit), kind: 'leap', outlet: local(entry)}
       ]),
-      cleared: false, count: 0, quiz: 0, dodgeQuestion: 0, quizReward: false,
+      cleared: Boolean(freed && chapter.antonio), count: 0, quiz: 0, dodgeQuestion: 0, quizReward: false,
       sparks: [], shots: [], arrows: [], cellOpen: freed, cellKey: freed, gateLift: Number(freed)
     };
     for (const kind of ['mage', 'boss', 'antonio', 'cell', 'vent', 'prisonKey', 'rabbit', 'trailStone', 'landmark']) {
@@ -209,7 +209,7 @@ function setSluiceTerrain(area) {
   updateWater(area);
 }
 
-function worldTile(world, x, y, solidProps = true) {
+function worldTile(world, x, y, solidProps = true, movingBlock = null) {
   const area = world.rows[y];
   if (area && y === area.barrierRow && !area.cleared && area.barrierTiles.includes(x)) return '#';
   if (area?.cell && !area.cellOpen && Math.abs(x - Math.floor(area.cell.x / tileSize)) <= 1 &&
@@ -220,10 +220,11 @@ function worldTile(world, x, y, solidProps = true) {
   const secret = area?.secret;
   if (secret && !secret.open && x === Math.floor(secret.x / tileSize) && y === Math.floor(secret.y / tileSize)) return '#';
   if (area?.cabin) {
-    const [left, top, width, height] = area.chapter.cabin.footprint;
-    if (x >= left && x < left + width && y >= area.top + top && y < area.top + top + height) return '#';
+    const {footprint: [left, top, width, height], doorway: [doorX, doorY]} = area.chapter.cabin;
+    const row = y - area.top;
+    if (x >= left && x < left + width && row >= top && row < top + height && (x !== doorX || row !== doorY)) return '#';
   }
-  if (area?.blocks.some(block => Math.floor(block.x / tileSize) === x &&
+  if (area?.blocks.some(block => block !== movingBlock && Math.floor(block.x / tileSize) === x &&
     Math.floor(block.y / tileSize) === y)) return '#';
   if (solidProps && area?.solidProps.some(prop => !prop.broken && Math.floor(prop.x / tileSize) === x &&
     Math.floor(prop.y / tileSize) === y)) return '#';

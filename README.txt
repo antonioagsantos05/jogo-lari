@@ -14,8 +14,10 @@ Q — trocar entre espada e arco depois de encontrar o baú do equipamento
 Esc — pausar ou voltar da bolsa
 No celular, use o direcional ou arraste no cenário. A ataca e B faz a ação
 indicada na tela. Use ↻ perto do botão A para trocar de arma.
+Segure o direcional enquanto toca em A para atacar em movimento.
 Toque em Ⅱ para conferir o equipamento e as lembranças encontradas.
-Na bolsa, abra o Mapa para ver as regiões visitadas e os atalhos descobertos.
+Na bolsa, abra o Mapa e toque nos pontos da trilha para ver os objetivos e as
+lembranças que faltam. Os pontos com ↔ mostram para onde vai o atalho e como abrir.
 No rio, toque na corda ou use B perto dela. Acerte a faixa verde três vezes.
 No celular, toque entre duas setas do direcional para andar na diagonal.
 Para esquivar, mantenha a direção pressionada e toque em B.

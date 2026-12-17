@@ -3,6 +3,10 @@ const art = (() => {
   const sprites = {};
   const heroSheet = new Image();
   heroSheet.src = 'assets/scenery/lari-sprites.webp';
+  const swordSheet = new Image();
+  swordSheet.src = 'assets/scenery/lari-espada-sprites.webp';
+  const rollSheet = new Image();
+  rollSheet.src = 'assets/scenery/lari-esquiva-arco.webp';
   const forestFoes = new Image();
   forestFoes.src = 'assets/scenery/arqueiro-morcego.webp';
   const chestSheet = new Image();
@@ -98,13 +102,32 @@ const art = (() => {
     const stepping = moving || character.dodge > 0;
     const quick = character.leap || character.dodge > 0 || character.runTime > .24;
     const pose = push ? Number(pushProgress(push) > .42) :
-      Number(!swing && !drawingBow && (character.air > 0 || (stepping && Math.floor(time * (quick ? 14 : 9)) % 2 === 1)));
+      Number(!swing && (character.air > 0 || (stepping && Math.floor(time * (quick ? 14 : 9)) % 2 === 1)));
     oval(x, y, 8, 3, '#13241f78');
     const renderY = y - (character.air || 0);
     if (character.dodge > 0) {
       oval(x - facing.x * 8, y - facing.y * 8, 7, 2, '#e5cf8d5e');
+      if (rollSheet.naturalWidth) {
+        const progress = 1 - character.dodge / dodgeDuration;
+        const lift = motion.matches ? 0 : Math.round(Math.sin(progress * Math.PI) * 4);
+        ctx.save();
+        ctx.translate(Math.round(x), Math.round(renderY) - 7 - lift);
+        if (flip) ctx.scale(-1, 1);
+        if (!motion.matches && side) ctx.rotate(progress * Math.PI * 2);
+        ctx.drawImage(rollSheet, col * 40, 0, 40, 40, -20, -30, 40, 40);
+        ctx.restore();
+        return;
+      }
     }
-    if (!frame(heroSheet, 32, col, pose, x, renderY, flip)) {
+    if (swing && swordSheet.naturalWidth) {
+      const phase = Number(swing.time >= swing.windup);
+      const scale = 29 / 31;
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(renderY));
+      if (flip) ctx.scale(-1, 1);
+      ctx.drawImage(swordSheet, col * 40, phase * 40, 40, 40, -20 * scale, 1 - 39 * scale, 40 * scale, 40 * scale);
+      ctx.restore();
+    } else if (!frame(heroSheet, 32, col, pose, x, renderY, flip)) {
       sprite('lari', x, renderY + 1, 21, 29, flip);
     }
     if (push && push.time >= .08) {
@@ -276,6 +299,9 @@ const art = (() => {
   }
 
   function castleTower({x, y}, near) {
+    const size = near ? 61 : 51;
+    oval(x, y - 1, size * .37, 6, '#252939a0');
+    if (scenery.environmentSprite(ctx, 3, x - size / 2, y - size, size)) return;
     const shadow = near ? '#414d4e' : '#465460';
     const stone = near ? '#6d7465' : '#63717c';
     const light = near ? '#929982' : '#87948e';
@@ -640,6 +666,7 @@ const art = (() => {
 
   function block(x, y) {
     oval(x, y + 3, 9, 4, '#19222aa0');
+    if (scenery.environmentSprite(ctx, 0, x - 21, y - 24, 42)) return;
     if (frame(props['bloco-pedra'], 24, 0, 0, x, y + 3)) return;
     box(x - 8, y - 9, 16, 15, '#363648');
     box(x - 7, y - 10, 14, 8, '#b4a18b');
@@ -677,9 +704,13 @@ const art = (() => {
     ctx.save();
     ctx.translate(arrow.x, arrow.y - 6);
     ctx.rotate(angle);
-    box(-8, -1, 11, 2, color);
-    box(1, -2, 3, 4, '#fff1c5');
-    box(-8, -2, 2, 4, '#ae7962');
+    if (scenery.environmentSprite(ctx, 4, -19, -19, 38)) {
+      box(-15, 0, 5, 1, color + '90');
+    } else {
+      box(-8, -1, 11, 2, color);
+      box(1, -2, 3, 4, '#fff1c5');
+      box(-8, -2, 2, 4, '#ae7962');
+    }
     ctx.restore();
   }
 
@@ -703,7 +734,7 @@ const art = (() => {
     ctx.lineTo(-draw, 0);
     ctx.lineTo(1, 5);
     ctx.stroke();
-    if (draw) {
+    if (draw && !scenery.environmentSprite(ctx, 4, -12, -14, 28)) {
       box(-draw, 0, 10, 1, '#f8deb0');
       box(6 - draw, -1, 2, 2, '#fff2c2');
     }
@@ -912,6 +943,7 @@ const art = (() => {
       band(angle - (angle - tail) * .34, angle, radius + 2, radius - 1, '#fffef0');
       ctx.restore();
     }
+    if (swordSheet.naturalWidth) return;
     const blade = charge ? 17 : Math.max(17, radius - 2 - Math.max(0, elapsed) * 105);
     const u = Math.cos(angle);
     const v = Math.sin(angle);
