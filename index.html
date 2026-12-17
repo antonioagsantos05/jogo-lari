@@ -29,11 +29,11 @@
       <div id="veil" aria-hidden="true"></div>
     </section>
     <section id="controls" aria-label="Controles" hidden>
-      <div class="dpad">
-        <button type="button" data-key="up" aria-label="Cima">▲</button>
-        <button type="button" data-key="left" aria-label="Esquerda">◀</button>
-        <button type="button" data-key="right" aria-label="Direita">▶</button>
-        <button type="button" data-key="down" aria-label="Baixo">▼</button>
+      <div class="dpad" role="group" aria-label="Direcional de oito direções. No teclado use WASD ou as setas.">
+        <span data-dir="up" aria-hidden="true">▴</span>
+        <span data-dir="left" aria-hidden="true">◂</span>
+        <span data-dir="right" aria-hidden="true">▸</span>
+        <span data-dir="down" aria-hidden="true">▾</span>
       </div>
       <div class="actions">
         <button id="interact" type="button"><strong>B</strong><span id="interact-label">Interagir</span></button>

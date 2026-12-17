@@ -3,10 +3,6 @@ const art = (() => {
   const sprites = {};
   const heroSheet = new Image();
   heroSheet.src = 'assets/scenery/lari-sprites.webp';
-  const swordSheet = new Image();
-  swordSheet.src = 'assets/scenery/lari-espada-sprites.webp';
-  const actionSheet = new Image();
-  actionSheet.src = 'assets/scenery/lari-esquiva-arco.webp';
   const forestFoes = new Image();
   forestFoes.src = 'assets/scenery/arqueiro-morcego.webp';
   const chestSheet = new Image();
@@ -15,12 +11,10 @@ const art = (() => {
   torchSheet.src = 'assets/scenery/tochas.webp';
   const crystalSheet = new Image();
   crystalSheet.src = 'assets/scenery/cristais.webp';
-  const pushSheet = new Image();
-  pushSheet.src = 'assets/scenery/lari-empurrando-v2.webp';
-  const bowSheet = new Image();
-  bowSheet.src = 'assets/scenery/lari-arco.webp';
+  const heartSheet = new Image();
+  heartSheet.src = 'assets/scenery/coracao-coletavel.webp';
   const props = {};
-  for (const name of ['placas-jogo', 'bloco-pedra', 'alvos-arco', 'chave-cela', 'bau-arco', 'potes-arena', 'chamas-sombra']) {
+  for (const name of ['placas-jogo', 'bloco-pedra', 'alvos-arco', 'chave-cela', 'bau-arco', 'potes-arena', 'chamas-sombra', 'disco-vento', 'coracao-sombra', 'cabana']) {
     const sheet = new Image();
     sheet.src = 'assets/scenery/' + name + '.webp';
     props[name] = sheet;
@@ -76,16 +70,11 @@ const art = (() => {
     ctx.restore();
   }
 
-  function frame(sheet, size, col, row, x, y, flip = false, rotation = 0) {
+  function frame(sheet, size, col, row, x, y, flip = false) {
     if (!sheet.complete || !sheet.naturalWidth) return false;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     if (flip) ctx.scale(-1, 1);
-    if (rotation) {
-      ctx.translate(0, -8);
-      ctx.rotate(rotation);
-      ctx.translate(0, 8);
-    }
     ctx.drawImage(sheet, col * size, row * size, size, size, -size / 2, -size + 2, size, size);
     ctx.restore();
     return true;
@@ -103,27 +92,46 @@ const art = (() => {
     const drawingBow = weapon === 'bow' && character.shotCooldown > .2 && !character.air && !character.dodge && !push;
     const facing = drawingBow ? character.bowFacing : character.facing;
     const {x, y} = push ? pushPosition(push) : character;
-    const ready = swing && swing.time < swing.windup;
-    const lean = swing ? ready ? -2 : 3 * (1 - swing.time / swing.end) : 0;
     const side = Math.abs(facing.x) > .58;
     const flip = side && facing.x < 0;
     const col = side ? 1 : facing.y < 0 ? 2 : 0;
-    const stride = moving && !swing && Math.floor(time * (character.leap || character.runTime > .24 ? 14 : 9)) % 2 === 1;
-    const pose = Number(stride);
+    const stepping = moving || character.dodge > 0;
+    const quick = character.leap || character.dodge > 0 || character.runTime > .24;
+    const pose = push ? Number(pushProgress(push) > .42) :
+      Number(!swing && !drawingBow && (character.air > 0 || (stepping && Math.floor(time * (quick ? 14 : 9)) % 2 === 1)));
     oval(x, y, 8, 3, '#13241f78');
-    const renderX = Math.round(x + facing.x * lean);
-    const renderY = Math.round(y + facing.y * lean + Number(ready) - pose - character.air);
-    if (push && frame(pushSheet, 40, col, Number(pushProgress(push) > .42), renderX, renderY + pose, flip)) return;
+    const renderY = y - (character.air || 0);
     if (character.dodge > 0) {
-      const rotation = Math.PI * 2 * (1 - character.dodge / .17);
-      if (frame(actionSheet, 40, col, 0, renderX, renderY - 2, flip, rotation)) return;
+      oval(x - facing.x * 8, y - facing.y * 8, 7, 2, '#e5cf8d5e');
     }
-    if (drawingBow && frame(bowSheet, 40, col, Number(!character.bowShot), renderX, renderY + pose, flip)) return;
-    if (swing && frame(swordSheet, 40, col, Number(!ready), renderX, renderY, flip)) return;
-    if (!frame(heroSheet, 32, col, pose, renderX, renderY, flip)) {
-      sprite('lari', renderX, renderY + 1, 21, 25, flip);
+    if (!frame(heroSheet, 32, col, pose, x, renderY, flip)) {
+      sprite('lari', x, renderY + 1, 21, 29, flip);
     }
-    if (drawingBow) bow({...character, facing});
+    if (push && push.time >= .08) {
+      if (side) {
+        box(x + facing.x * 7 - 1, y - 13, 3, 3, '#a04f3d');
+        box(x + facing.x * 9 - 1, y - 13, 2, 2, '#efb677');
+      } else {
+        for (const dx of [-6, 5]) box(x + dx, y - 14 + facing.y * 4, 2, 3, '#e6a76e');
+      }
+    }
+    if (drawingBow) bow(character);
+  }
+
+  function cabin({x, y}, time) {
+    oval(x, y - 5, 40, 13, '#211d2a67');
+    const image = props.cabana;
+    if (image.complete && image.naturalWidth) {
+      ctx.drawImage(image, Math.round(x - image.width / 2), Math.round(y - image.height));
+    } else {
+      box(x - 29, y - 40, 58, 38, '#977c62');
+      silhouette(x, y, [[-36,-41],[0,-68],[36,-41]], '#824638');
+      box(x - 6, y - 19, 12, 19, '#512e21');
+    }
+    const halo = ctx.createRadialGradient(x, y - 11, 1, x, y - 11, 18);
+    halo.addColorStop(0, Math.sin(time * 5) > 0 ? '#ffc67540' : '#ffc67532');
+    halo.addColorStop(1, '#ffc67500');
+    oval(x, y - 11, 18, 18, halo);
   }
 
   function loki(x, y, time, heading, moving) {
@@ -267,6 +275,44 @@ const art = (() => {
     }
   }
 
+  function castleTower({x, y}, near) {
+    const shadow = near ? '#414d4e' : '#465460';
+    const stone = near ? '#6d7465' : '#63717c';
+    const light = near ? '#929982' : '#87948e';
+    for (const [dx, width, height] of [[-24, 18, 24], [-9, 23, 39], [11, 17, 28]]) {
+      const top = y - height;
+      box(x + dx, top, width, height - 3, shadow);
+      box(x + dx + 2, top + 4, width - 6, height - 9, stone);
+      box(x + dx - 1, top, width + 2, 5, light);
+      for (let merlon = 0; merlon < width; merlon += 7) box(x + dx + merlon, top - 4, 4, 4, light);
+      for (let row = top + 9; row < y - 7; row += 5) {
+        box(x + dx + 2, row, width - 6, 1, shadow);
+        box(x + dx + 3 + (row % 3) * 3, row + 1, 1, 3, shadow);
+      }
+      box(x + dx + 7, top + 8, 3, 8, '#273443');
+      box(x + dx + 7, top + 13, 1, 2, '#c7a770');
+    }
+    box(x + 2, y - 55, 1, 13, '#aaaa8b');
+    silhouette(x, y - 55, [[3,0],[18,2],[15,4],[18,7],[3,6]], near ? '#855665' : '#785e71');
+  }
+
+  function maintenanceHatch({x, y}, open) {
+    oval(x, y + 2, 10, 5, '#23233380');
+    box(x - 9, y - 8, 18, 14, '#777978');
+    box(x - 7, y - 6, 14, 10, '#242c39');
+    if (!open) {
+      for (let dx = -5; dx <= 5; dx += 3) box(x + dx, y - 5, 1, 8, '#959479');
+    } else {
+      for (let step = 0; step < 3; step++) box(x - 4 - step, y - 4 + step * 3, 8 + step * 2, 1, '#a4a58a');
+    }
+    box(x - 6, y - 9, 12, 1, open ? '#e0b577' : '#8a8775');
+  }
+
+  function pawPrint({x, y}, color) {
+    for (const [dx, dy] of [[-3,-3], [0,-4], [3,-3]]) box(x + dx - 1, y + dy, 2, 2, color);
+    oval(x, y + 1, 3, 2, color);
+  }
+
   function rabbit(x, y, escape, time) {
     const hop = escape === undefined ? 0 : Math.floor(time * 12) % 2;
     oval(x, y + 1, 6, 3, '#28233377');
@@ -289,6 +335,7 @@ const art = (() => {
     oval(x, y + 2, 6, 2, '#18222855');
     const cy = y - 6 + Math.sin(time * 4 + x) * 2;
     if (kind === 'heart' || kind === 'heal') {
+      if (frame(heartSheet, 16, 0, 0, x, cy + 7)) return;
       box(x - 5, cy - 3, 4, 5, '#ff9ea0');
       box(x + 1, cy - 3, 4, 5, '#ff9ea0');
       box(x - 5, cy, 10, 3, '#f26d81');
@@ -364,9 +411,11 @@ const art = (() => {
     }
     if (kind === 'thicket' || kind === 'scent') {
       oval(x, y, 8, 6, '#243e2f');
-      for (const dx of [-5, 0, 5]) {
-        silhouette(x + dx, y, [[-4,1],[-2,-8],[2,-12],[2,-6],[5,-4],[3,2]], '#5a6940');
-        box(x + dx - 1, y - 5, 2, 2, '#c5a960');
+      if (!scenery.prop(ctx, 'shrub', x, y + 3, 22, 16)) {
+        for (const dx of [-5, 0, 5]) {
+          silhouette(x + dx, y, [[-4,1],[-2,-8],[2,-12],[2,-6],[5,-4],[3,2]], '#5a6940');
+          box(x + dx - 1, y - 5, 2, 2, '#c5a960');
+        }
       }
       if (kind === 'scent') {
         box(x - 2, y + 3, 3, 2, '#eadbab');
@@ -505,15 +554,47 @@ const art = (() => {
     }
   }
 
-  function arrowTarget({x, y, active}, time) {
+  function arrowTarget({x, y, active}, time, shielded) {
     oval(x, y + 4, 9, 4, '#192c3688');
     if (active) oval(x, y - 6, 12 + Math.sin(time * 4) * 2, 9, '#ffd16b28');
-    if (frame(props['alvos-arco'], 32, Number(active), 0, x, y)) return;
-    box(x - 2, y - 5, 4, 10, '#65473e');
-    box(x - 7, y - 12, 14, 12, '#382b34');
-    box(x - 6, y - 11, 12, 10, active ? '#e3b56a' : '#9b7055');
-    box(x - 4, y - 9, 8, 6, active ? '#ffdd85' : '#342d39');
-    box(x - 2, y - 8, 4, 4, active ? '#fff6cd' : '#ecd199');
+    if (!frame(props['alvos-arco'], 32, Number(active), 0, x, y)) {
+      box(x - 2, y - 5, 4, 10, '#65473e');
+      box(x - 7, y - 12, 14, 12, '#382b34');
+      box(x - 6, y - 11, 12, 10, active ? '#e3b56a' : '#9b7055');
+      box(x - 4, y - 9, 8, 6, active ? '#ffdd85' : '#342d39');
+      box(x - 2, y - 8, 4, 4, active ? '#fff6cd' : '#ecd199');
+    }
+    if (shielded && !active) {
+      box(x - 9, y - 18, 18, 2, '#a9c8d4');
+      for (const dx of [-8, -4, 0, 4, 8]) box(x + dx, y - 16, 1, 14, '#7ca6bb');
+      box(x - 9, y - 3, 18, 2, '#597d98');
+    }
+  }
+
+  function windDial({x, y, turn, goal, index}, time) {
+    const color = index === 0 ? '#f2be74' : '#94d5f4';
+    oval(x, y, 9, 4, '#28223976');
+    if (!frame(props['disco-vento'], 28, 0, 0, x, y)) oval(x, y - 7, 9, 7, '#74675f');
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y - 9));
+    ctx.rotate(turn * Math.PI / 2);
+    silhouette(0, 0, [[0,-6],[4,-1],[1,-1],[1,5],[-1,5],[-1,-1],[-4,-1]], color);
+    ctx.restore();
+    if (turn === goal) {
+      const offset = Math.round(Math.sin(time * 4) * 2);
+      box(x - 1, y - 21 - offset, 2, 2, color);
+    }
+  }
+
+  function bossHeart({x, y, hp, flash}, time) {
+    const pulse = motion.matches ? 0 : Math.round(Math.sin(time * 7 + x) * 2);
+    oval(x, y - 9, 15, 11, '#f1a25f48');
+    ctx.filter = flash > 0 ? 'brightness(1.6)' : 'none';
+    if (!frame(props['coracao-sombra'], 32, 0, 0, x, y - pulse)) {
+      silhouette(x, y - pulse, [[-10,-15],[-6,-20],[0,-17],[6,-20],[10,-15],[8,-8],[0,-1],[-8,-8]], '#e29767');
+    }
+    ctx.filter = 'none';
+    for (let index = 0; index < hp; index++) box(x + index * 4 - (hp * 2 - 1), y + 3, 3, 2, '#ffe0a0');
   }
 
   function dig({x, y, active}, time) {
@@ -577,6 +658,20 @@ const art = (() => {
     box(x + dx - 1, y + dy - 2, 3, 2, '#58656a');
   }
 
+  function splash({x, y}, age) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - age * 1.8);
+    ctx.strokeStyle = '#c3f2e0';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3 + age * 17, 1 + age * 8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    for (const offset of [-1, 0, 1]) {
+      box(x + offset * (2 + age * 15), y - Math.sin(age * 6) * (7 - 2 * Math.abs(offset)), 2, 1, '#e4fff5');
+    }
+    ctx.restore();
+  }
+
   function projectile(arrow, color) {
     const angle = Math.atan2(arrow.vy, arrow.vx);
     ctx.save();
@@ -590,10 +685,11 @@ const art = (() => {
 
   function bow(hero) {
     if (hero.air || hero.dodge > 0) return;
-    const angle = Math.atan2(hero.facing.y, hero.facing.x);
-    const draw = hero.shotCooldown > .30 ? 3 : 0;
+    const facing = hero.bowFacing || hero.facing;
+    const angle = Math.atan2(facing.y, facing.x);
+    const draw = (hero.bowFacing ? hero.bowShot : hero.shotCooldown > .30) ? 3 : 0;
     ctx.save();
-    ctx.translate(hero.x + hero.facing.x * (7 - draw), hero.y - 7 + hero.facing.y * (7 - draw));
+    ctx.translate(Math.round(hero.x + facing.x * (9 - draw)), Math.round(hero.y - 11 + facing.y * (9 - draw)));
     ctx.rotate(angle);
     ctx.strokeStyle = '#754b3c';
     ctx.lineWidth = 3;
@@ -607,6 +703,10 @@ const art = (() => {
     ctx.lineTo(-draw, 0);
     ctx.lineTo(1, 5);
     ctx.stroke();
+    if (draw) {
+      box(-draw, 0, 10, 1, '#f8deb0');
+      box(6 - draw, -1, 2, 2, '#fff2c2');
+    }
     ctx.restore();
   }
 
@@ -661,9 +761,19 @@ const art = (() => {
     const {x, y, kind, flash, aim, attackTimer} = enemy;
     oval(x, y, 9, 3, '#231f3785');
     if (kind === 'bat') {
-      const hover = Math.round(Math.sin(time * 9 + x) * 2);
+      const winding = enemy.attackPhase === 'windup';
+      const diving = enemy.attackPhase === 'dive';
+      if (winding) {
+        const {aim} = enemy;
+        for (const length of [9, 17, 25, 33]) {
+          oval(x + aim.x * length, y + aim.y * length, 2, 2, '#efbf88');
+        }
+        oval(x, y, 10, 4, '#e6a06765');
+      }
+      const hover = winding ? -2 : Math.round(Math.sin(time * 6 + x) * 2);
       ctx.filter = flash ? 'brightness(1.85)' : 'none';
-      const drawn = frame(forestFoes, 32, 0, Math.floor(time * 9) % 2, x, y - hover - 3, enemy.facing?.x < 0);
+      const pose = winding ? 0 : diving ? 1 : Math.floor(time * 7) % 2;
+      const drawn = frame(forestFoes, 32, 0, pose, x, y - hover - 3, enemy.facing?.x < 0);
       ctx.filter = 'none';
       if (drawn) return;
       const wing = Math.sin(time * 18 + x) > 0 ? -16 : -8;
@@ -698,7 +808,7 @@ const art = (() => {
   function boss(monster, time) {
     const {x, y, phase} = monster;
     const top = y + Math.round(Math.sin(time * 5) * 2);
-    const exposed = phase === 'recover';
+    const exposed = phase === 'recover' && monster.stage === 1;
     if (monster.complaining) {
       oval(x, y, 19, 5, '#312337a0');
       frame(monstersSheet, 48, monsterColumns.boss, 0, x, y + 3);
@@ -802,7 +912,6 @@ const art = (() => {
       band(angle - (angle - tail) * .34, angle, radius + 2, radius - 1, '#fffef0');
       ctx.restore();
     }
-    if (swordSheet.complete && swordSheet.naturalWidth) return;
     const blade = charge ? 17 : Math.max(17, radius - 2 - Math.max(0, elapsed) * 105);
     const u = Math.cos(angle);
     const v = Math.sin(angle);
@@ -847,5 +956,6 @@ const art = (() => {
   return {use(context) { ctx = context; }, box, oval, antonio, hero, loki, mage, lantern, firefly, item, rope,
     brambles, raisedBridge, bonusChest, cell, vent, key, arrowTarget, dig, trap, plate, block, leapStone,
     projectile, foe, boss, sword, sign, sidePassage, secretDoor, runeGlyph, runeStone, companionPlate,
-    brazier, sluice, sluiceGate, trailStone, rabbit, pot, shadowSpark};
+    brazier, sluice, sluiceGate, trailStone, rabbit, pot, shadowSpark, windDial, bossHeart, cabin, splash,
+    castleTower, maintenanceHatch, pawPrint};
 })();

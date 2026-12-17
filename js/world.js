@@ -20,11 +20,14 @@ function createJourney(checkpoint, journal, freed = false) {
       resetStone: chapter.resetStone ? {...local(chapter.resetStone), kind: 'sign'} : null,
       lanterns: (chapter.lanterns || []).map(local),
       pots: (chapter.pots || []).map(coords => ({...local(coords), broken: false})),
-      water: (chapter.water || []).map(([x, y, w, h]) => [x, y + top, w, h]),
+      water: [],
       blocks: (chapter.blocks || []).map(coords => ({...local(coords), kind: 'block'})),
       plates: (chapter.plates || []).map(local),
       targets: (chapter.targets || []).map(coords => ({...local(coords), active: false})),
       traps: (chapter.traps || []).map((coords, index) => ({...local(coords), offset: index * .7})),
+      windDials: (chapter.windDials || []).map(([x, y, turn, goal], index) => ({
+        ...local([x, y]), kind: 'windDial', turn, goal, index
+      })),
       digs: (chapter.digs || []).map(coords => ({...local(coords), kind: 'dig', active: false})),
       leaps: (chapter.leaps || []).flatMap(([entry, exit]) => [
         {...local(entry), kind: 'leap', outlet: local(exit)},
@@ -33,9 +36,15 @@ function createJourney(checkpoint, journal, freed = false) {
       cleared: false, count: 0, quiz: 0, dodgeQuestion: 0, quizReward: false,
       sparks: [], shots: [], arrows: [], cellOpen: freed, cellKey: freed, gateLift: Number(freed)
     };
-    for (const kind of ['mage', 'boss', 'antonio', 'cell', 'vent', 'prisonKey', 'rabbit', 'trailStone']) {
+    for (const kind of ['mage', 'boss', 'antonio', 'cell', 'vent', 'prisonKey', 'rabbit', 'trailStone', 'landmark']) {
       if (chapter[kind]) area[kind] = {...local(chapter[kind]), kind};
     }
+    if (chapter.maintenance) area.maintenance = {...local(chapter.maintenance), kind: 'maintenance'};
+    if (chapter.scentTrail) {
+      const [patch, ...tracks] = chapter.scentTrail.map(local);
+      area.scentTrail = {...patch, tracks, kind: 'scentTrail'};
+    }
+    if (chapter.cabin) area.cabin = local(chapter.cabin.front);
     if (chapter.bonus) {
       const [id, x, y] = chapter.bonus;
       area.bonus = {...local([x, y]), kind: 'bonus', id};
@@ -59,13 +68,20 @@ function createJourney(checkpoint, journal, freed = false) {
       if (lit) lowerBridge(area, span);
     }
     if (chapter.sluice) {
-      const {valve, latch, span, drain, chest} = chapter.sluice;
+      const {valve, latch, span, drain, chest, tunnel, relay} = chapter.sluice;
       const [id, x, y] = chest;
+      const low = (index < checkpoint && !journal.sluiceKey) || journal.waterLow;
+      const unlatched = index < checkpoint || journal.sluiceKey;
       area.sluice = {
         valve: {...local(valve), kind: 'valve'}, latch: {...local(latch), kind: 'latch'},
         span, drain, chest: {...local([x, y]), kind: 'bonus', id},
-        low: index < checkpoint || journal.waterLow, unlatched: index < checkpoint || journal.sluiceKey
+        low, unlatched, unlocked: low || unlatched || journal.discoveries.has('relay'),
+        relay: {vent: {...local(relay.vent), kind: 'sluiceVent'}, plate: local(relay.plate), target: local(relay.target)}
       };
+      area.maintenance = {...local(tunnel), kind: 'maintenance'};
+      const [plateX, plateY] = relay.plate;
+      fillTerrain(area, [plateX, plateY, 1, 1], '=');
+      fillTerrain(area, [plateX, plateY + 1, 1, 1], '~');
       setSluiceTerrain(area);
       if (area.sluice.low && area.sluice.unlatched) area.cleared = true;
     }
@@ -76,6 +92,10 @@ function createJourney(checkpoint, journal, freed = false) {
     if (chapter.pairedPlates) {
       area.dogPlate = {...local(chapter.pairedPlates.loki), kind: 'dogPlate'};
       area.heroPlate = local(chapter.pairedPlates.lari);
+    }
+    if (chapter.relay) {
+      area.dogPlate = {...local(chapter.relay.plate), kind: 'dogPlate'};
+      area.relayTarget = area.targets[chapter.relay.target];
     }
     if (chapter.equipment) {
       const [id, x, y] = chapter.equipment;
@@ -91,28 +111,36 @@ function createJourney(checkpoint, journal, freed = false) {
       }
     }
     if (area.boss) {
-      Object.assign(area.boss, {hp: 10, maxHp: 10, phase: 'wait', stage: 1, timer: 0, flash: 0});
+      Object.assign(area.boss, {hp: 10, maxHp: 10, phase: 'wait', stage: 1, timer: 0, flash: 0,
+        revealed: false, hearts: chapter.bossHearts.map((coords, index) => ({...local(coords), hp: 2 + index}))});
       area.braziers = chapter.braziers.map(coords => ({...local(coords), lit: true}));
     }
     area.solidProps = [
       area.bonus, area.equipment, area.bowBridge?.chest, area.bowBridge?.beacon, area.sluice?.chest, area.sluice?.valve,
-      area.marker, area.resetStone, area.runeSeal, ...area.lanterns, ...area.targets, ...(area.braziers || []), ...area.pots
+      area.marker, area.resetStone, area.runeSeal, area.sluice?.relay.target, ...area.lanterns, ...area.targets, ...(area.braziers || []), ...area.pots,
+      ...area.windDials
     ].filter(Boolean);
     if (index < checkpoint) {
       area.cleared = true;
       area.foes.forEach(foe => { foe.hp = 0; });
       area.items.forEach(item => { item.active = true; });
       for (const item of [...area.targets, ...area.digs]) item.active = true;
+      for (const dial of area.windDials) dial.turn = dial.goal;
       area.count = area.items.length;
       if (area.blocks.length) area.blocks.forEach((block, i) => Object.assign(block, area.plates[i]));
       if (area.boss) area.boss.hp = 0;
       lowerBridge(area);
     }
+    if (chapter.water) updateWater(area);
     return area;
   });
   const [homeStone, gardenStone] = areas.flatMap(area => area.trailStone ? [area.trailStone] : []);
   homeStone.destination = {x: gardenStone.x, y: gardenStone.y};
   gardenStone.destination = {x: homeStone.x, y: homeStone.y};
+  const [cistern, aqueduct] = areas.filter(area => area.maintenance);
+  cistern.maintenance.destination = aqueduct.maintenance;
+  aqueduct.maintenance.destination = cistern.maintenance;
+  cistern.maintenance.sluice = aqueduct.maintenance.sluice = aqueduct.sluice;
   for (const area of areas) {
     const exit = area.chapter.sideExit;
     if (!exit) continue;
@@ -140,7 +168,9 @@ function fillTerrain(area, [left, top, width, height], tile) {
 
 function updateWater(area) {
   const water = [];
+  let previous = new Map();
   for (const [row, tiles] of area.tiles.entries()) {
+    const runs = new Map();
     let left = 0;
     while (left < tiles.length) {
       if (tiles[left] !== '~') {
@@ -149,9 +179,19 @@ function updateWater(area) {
       }
       let right = left + 1;
       while (tiles[right] === '~') right++;
-      water.push([left, area.top + row, right - left, 1]);
+      const key = left + ':' + right;
+      const continuation = previous.get(key);
+      if (continuation) {
+        continuation[3]++;
+        runs.set(key, continuation);
+      } else {
+        const start = [left, area.top + row, right - left, 1];
+        water.push(start);
+        runs.set(key, start);
+      }
       left = right;
     }
+    previous = runs;
   }
   area.water = water;
 }
@@ -179,6 +219,10 @@ function worldTile(world, x, y, solidProps = true) {
     Math.abs(y - Math.floor(side.y / tileSize)) <= 1) return '#';
   const secret = area?.secret;
   if (secret && !secret.open && x === Math.floor(secret.x / tileSize) && y === Math.floor(secret.y / tileSize)) return '#';
+  if (area?.cabin) {
+    const [left, top, width, height] = area.chapter.cabin.footprint;
+    if (x >= left && x < left + width && y >= area.top + top && y < area.top + top + height) return '#';
+  }
   if (area?.blocks.some(block => Math.floor(block.x / tileSize) === x &&
     Math.floor(block.y / tileSize) === y)) return '#';
   if (solidProps && area?.solidProps.some(prop => !prop.broken && Math.floor(prop.x / tileSize) === x &&

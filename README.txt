@@ -15,8 +15,10 @@ Esc — pausar ou voltar da bolsa
 No celular, use o direcional ou arraste no cenário. A ataca e B faz a ação
 indicada na tela. Use ↻ perto do botão A para trocar de arma.
 Toque em Ⅱ para conferir o equipamento e as lembranças encontradas.
+Na bolsa, abra o Mapa para ver as regiões visitadas e os atalhos descobertos.
 No rio, toque na corda ou use B perto dela. Acerte a faixa verde três vezes.
-Para esquivar no celular, mantenha a direção pressionada e toque em B.
+No celular, toque entre duas setas do direcional para andar na diagonal.
+Para esquivar, mantenha a direção pressionada e toque em B.
 Na correnteza, mantenha a direção rumo à rampa para correr e pular, ou use B.
 Toque três vezes para fazer dois cortes e um golpe giratório que quebra escudos.
 Albus libera a esquiva após um quiz. Depois disso, pressione Shift ou use B
@@ -24,7 +26,9 @@ quando não houver uma ação por perto. Algumas trilhas seguem pela lateral
 e permitem voltar pela mesma passagem. Na Encosta, procure a inscrição
 antes de tocar nos cristais. Em certos pontos, B chama Loki ou pede que fique.
 Com o arco, as pedras de trilha ligam o Jardim das Estátuas à floresta.
-No Aqueduto, a comporta alterna entre a passarela elevada e o túnel drenado.
+No Aqueduto, Loki passa pelo duto para liberar o alvo da comporta. Depois,
+o volante alterna entre a passarela elevada e o túnel drenado até a Cisterna.
+No Pomar, peça para Loki farejar a marca de patas e siga as pegadas.
 
 O jogo registra a região mais distante alcançada no navegador, quando o
 armazenamento está disponível. Ao continuar ou tentar novamente, você retorna

@@ -1,8 +1,12 @@
 const scenery = (() => {
   const terrain = new Image();
   const sprites = new Image();
+  const shrub = new Image();
+  const ruins = new Image();
   terrain.src = 'assets/scenery/terrain.webp';
   sprites.src = 'assets/scenery/props.webp';
+  shrub.src = 'assets/scenery/arbusto.webp';
+  ruins.src = 'assets/scenery/ruinas-musgo.webp';
 
   const textureNames = ['grass', 'earth', 'water', 'street', 'wood', 'slate'];
   const spriteNames = ['tree', 'shrub', 'rock', 'lamp', 'table', 'books', 'pillar', 'arch'];
@@ -12,18 +16,21 @@ const scenery = (() => {
     grove: {floor: '#4c6841', texture: 'grass', path: '#b09671', border: '#6c5f52', highlight: '#e1c898', outer: '#263a3b'},
     ruins: {floor: '#605b55', texture: 'slate', path: '#817463', border: '#503f50', highlight: '#c0a584', outer: '#352e3a'},
     castle: {floor: '#344c58', texture: 'slate', path: '#415e69', border: '#293b4a', highlight: '#87b7b3', outer: '#192a35'},
-    marsh: {floor: '#234c47', texture: 'grass', path: '#7f775c', border: '#394b50', highlight: '#afaa76', outer: '#163943'},
+    terrace: {floor: '#62744b', texture: 'grass', path: '#897b62', border: '#554947', highlight: '#c9b48a', outer: '#343b35', foliage: .72, stone: 0},
+    foothills: {floor: '#535e58', texture: 'slate', path: '#8b826e', border: '#3b4541', highlight: '#b4bb9b', outer: '#303b37', foliage: .28, stone: 0},
+    grotto: {floor: '#343950', texture: 'slate', path: '#625575', border: '#363047', highlight: '#a28aab', outer: '#262439', stone: 2},
+    cistern: {floor: '#29544f', texture: 'slate', path: '#52736b', border: '#30494b', highlight: '#87b8a3', outer: '#203739', stone: 1},
     aqueduct: {floor: '#393d50', texture: 'slate', path: '#576677', border: '#38364b', highlight: '#94a7ae', outer: '#27242f'},
-    orchard: {floor: '#777d42', texture: 'grass', path: '#b99167', border: '#6c5e43', highlight: '#e9c580', outer: '#35463b'},
+    cloister: {floor: '#4b4d52', texture: 'slate', path: '#776a62', border: '#45433f', highlight: '#ab9e7c', outer: '#30302f', stone: 1},
     arena: {floor: '#49384d', texture: 'slate', path: '#543c56', border: '#352a44', highlight: '#b6767a', outer: '#2f253c'},
     prison: {floor: '#394354', texture: 'slate', path: '#4b5665', border: '#2b303f', highlight: '#9b98a6', outer: '#242833'}
   };
-  const outdoors = new Set(['forest', 'river', 'grove', 'marsh', 'orchard']);
+  const outdoors = new Set(['forest', 'river', 'grove', 'terrace', 'foothills']);
 
   const textureTiles = {};
 
   function listen(redraw) {
-    for (const image of [terrain, sprites]) {
+    for (const image of [terrain, sprites, shrub, ruins]) {
       if (!image.complete) image.addEventListener('load', redraw, {once: true});
     }
   }
@@ -70,6 +77,11 @@ const scenery = (() => {
   }
 
   function prop(ctx, name, x, y, width, height) {
+    if (name === 'shrub' && shrub.complete && shrub.naturalWidth) {
+      const drawHeight = Math.round(width * shrub.naturalHeight / shrub.naturalWidth);
+      ctx.drawImage(shrub, Math.round(x - width / 2), Math.round(y - drawHeight), width, drawHeight);
+      return true;
+    }
     if (!hasProps()) return false;
     const cell = sprites.naturalWidth / 4;
     const index = spriteNames.indexOf(name);
@@ -170,17 +182,41 @@ const scenery = (() => {
     }
   }
 
-  function paintWater(ctx, tiles) {
-    material(ctx, mask(tiles, '~', true), '#22646c', 'water', .80);
-    drawEdges(ctx, tiles, '~', '#4b5847', '#8eb8a1');
+  function paintWater(ctx, tiles, chapter) {
+    const current = Boolean(chapter.leaps);
+    const masonry = chapter.style === 'cistern' || chapter.style === 'aqueduct';
+    const deep = current ? '#133e56' : masonry ? '#234950' : '#1f5e66';
+    const shallow = current ? '#379c9b' : masonry ? '#4b8684' : '#53968a';
+    const foam = current ? '#afe8db' : masonry ? '#91c6b8' : '#b5d3a1';
+    material(ctx, mask(tiles, '~', true), deep, 'water', .58);
     for (const [row, line] of tiles.entries()) {
       for (const [col, tile] of line.entries()) {
-        if (tile !== '~' || (row + col * 3) % 7 !== 0) continue;
-        const x = col * 16 + 8;
-        const y = row * 16 + 7;
-        oval(ctx, x, y, 5, 2, '#75ac65');
-        fill(ctx, x - 1, y - 2, 2, 2, '#b8d77d');
-        if (col % 2 === 0) fill(ctx, x - 1, y - 3, 2, 2, '#f3db99');
+        if (tile !== '~') continue;
+        const x = col * 16;
+        const y = row * 16;
+        const offset = (col * 5 + row * 3) % 7;
+        const north = tiles[row - 1]?.[col] !== '~';
+        const south = tiles[row + 1]?.[col] !== '~';
+        const west = line[col - 1] !== '~';
+        const east = line[col + 1] !== '~';
+        if (north || south) {
+          for (const dy of [north ? 1 : null, south ? 12 : null]) {
+            if (dy === null) continue;
+            fill(ctx, x, y + dy, 16, 2, shallow);
+            if ((row + col) % 3 !== 0) fill(ctx, x + 2 + offset, y + dy, masonry ? 7 : 3 + offset % 4, 1, foam);
+          }
+        }
+        if (west || east) {
+          for (const dx of [west ? 1 : null, east ? 12 : null]) {
+            if (dx === null) continue;
+            fill(ctx, x + dx, y, 2, 16, shallow);
+            if ((row + col) % 3 !== 0) fill(ctx, x + dx, y + 3 + offset, 1, 3, foam);
+          }
+        }
+        if (!current && !masonry && (north || south || west || east) && (row + col * 3) % 7 === 0) {
+          oval(ctx, x + 8, y + 7, 4, 2, '#75ac65');
+          fill(ctx, x + 8, y + 5, 2, 1, '#bfda82');
+        }
       }
     }
   }
@@ -195,6 +231,23 @@ const scenery = (() => {
     if (south) fill(ctx, x, y + 15, 16, 2, '#1f233c9c');
   }
 
+  function caveStone(ctx, x, y, theme, south) {
+    const shift = Math.floor((x + y * 3) / 16) % 4;
+    const edge = south ? 12 + shift : 16;
+    fill(ctx, x, y, 16, 16, theme.outer);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 16, y);
+    ctx.lineTo(x + 16, y + edge - 2);
+    ctx.lineTo(x + 9, y + edge);
+    ctx.lineTo(x + 4, y + edge - 3);
+    ctx.lineTo(x, y + edge - 1);
+    ctx.fillStyle = theme.floor;
+    ctx.fill();
+    fill(ctx, x + 2, y + shift + 2, 10 - shift, 1, '#786987');
+    fill(ctx, x + 6, y + edge - 6, 8, 1, '#28243b');
+  }
+
   function paintWalls(ctx, tiles, chapter, theme) {
     for (const [row, line] of tiles.entries()) {
       for (const [col, tile] of line.entries()) {
@@ -203,7 +256,10 @@ const scenery = (() => {
         const y = row * 16;
         const outside = row === 0 || col === 0 || row === tiles.length - 1 || col === line.length - 1;
         const south = tiles[row + 1]?.[col] !== '#';
-        if (outdoors.has(chapter.style)) {
+        const hash = row * 23 + col * 17;
+        const woodland = outdoors.has(chapter.style) &&
+          (theme.foliage === undefined || hash % 100 < theme.foliage * (55 + 45 * row / tiles.length));
+        if (woodland) {
           oval(ctx, x + 8, y + 13, 10, 6, '#102c27b8');
           const kind = (row * 3 + col * 5) % 7 === 0 ? 'rock' : (row + col) % 3 === 0 ? 'shrub' : 'tree';
           if (!prop(ctx, kind, x + 8, y + 16, kind === 'tree' ? 28 : 19, kind === 'tree' ? 31 : 17)) {
@@ -212,9 +268,15 @@ const scenery = (() => {
           }
           continue;
         }
-        stone(ctx, x, y, theme, outside, south);
-        if (south && (row * 3 + col * 5) % 6 === 1) {
-          prop(ctx, outside ? 'rock' : 'pillar', x + 8, y + 16, 16, 23);
+        if (chapter.style === 'grotto') caveStone(ctx, x, y, theme, south);
+        else stone(ctx, x, y, theme, outside, south);
+        if (south && hash % 5 === 1) {
+          if (theme.stone !== undefined && ruins.complete && ruins.naturalWidth) {
+            const width = ruins.naturalWidth / 3;
+            ctx.drawImage(ruins, theme.stone * width, 0, width, ruins.naturalHeight, x - 4, y - 7, 24, 24);
+          } else {
+            prop(ctx, outside ? 'rock' : 'pillar', x + 8, y + 16, 16, 23);
+          }
         }
       }
     }
@@ -240,39 +302,56 @@ const scenery = (() => {
     const rows = tiles.length;
     const floor = new Path2D();
     floor.rect(0, 0, cols * 16, rows * 16);
-    const textureAmount = outdoors.has(chapter.style) ? .74 : .52;
+    const textureAmount = outdoors.has(chapter.style) ? .74 : chapter.style === 'cistern' ? .34 : .52;
     material(ctx, floor, theme.floor, theme.texture, textureAmount);
     const curved = outdoors.has(chapter.style);
-    const pathTexture = curved ? 'earth' :
-      chapter.boss || chapter.style === 'castle' || chapter.style === 'aqueduct' ? 'slate' : null;
+    const paved = theme.stone !== undefined || chapter.boss || chapter.style === 'castle' || chapter.style === 'aqueduct';
+    const pathTexture = paved ? 'slate' : curved ? 'earth' : null;
     material(ctx, mask(tiles, ':', curved), theme.path, pathTexture, curved ? .88 : .28);
     drawEdges(ctx, tiles, ':', theme.border, theme.highlight);
     runnerDetail(ctx, tiles, chapter.style);
 
+    if (chapter.style === 'cloister') {
+      const grass = new Path2D();
+      for (const [row, line] of tiles.entries()) {
+        for (const [col, tile] of line.entries()) {
+          if (tile === '.' && (row * 7 + col * 11) % 17 < 4) {
+            grass.ellipse(col * 16 + 8, row * 16 + 9, 7, 4, 0, 0, Math.PI * 2);
+          }
+        }
+      }
+      material(ctx, grass, '#4d5744', 'grass', .28);
+    }
 
-    if (chapter.water) paintWater(ctx, tiles);
+    if (chapter.water) paintWater(ctx, tiles, chapter);
     if (chapter.bridge || chapter.bowBridge || chapter.sluice) paintBridge(ctx, tiles);
     if (chapter.mage) seal(ctx, chapter.mage[0] * 16 + 8, chapter.mage[1] * 16 + 8, 27, '#dfbe875f');
     if (chapter.boss) seal(ctx, chapter.boss[0] * 16 + 8, chapter.boss[1] * 16 + 8, 52, '#ebac9980');
     if (chapter.antonio) seal(ctx, chapter.antonio[0] * 16 + 8, chapter.antonio[1] * 16 + 8, 25, '#f7cb9a80');
 
     paintWalls(ctx, tiles, chapter, theme);
+    if (chapter.style === 'grotto') {
+      light(ctx, 110, 125, 88, '#a779dc31');
+      light(ctx, 305, 205, 74, '#a779dc27');
+    }
     if (curved) {
       for (const [x, y, size] of [[108, 88, 73], [309, 121, 74], [210, 254, 94], [356, 302, 62]]) {
-        light(ctx, x, y, size, chapter.style === 'marsh' ? '#98d4c731' : '#ffd78d37');
+        light(ctx, x, y, size, '#ffd78d37');
       }
     }
   }
 
-  function ripples(ctx, water, time) {
+  function ripples(ctx, water, time, current = false) {
     for (const [x, y, w, h] of water || []) {
       for (let index = 0; index < w * h / 3; index++) {
-        const phase = time * 1.5 + index * 1.77;
+        const phase = time * (current ? 2.5 : 1.5) + index * 1.77;
         const strength = Math.sin(phase);
-        if (strength < .2) continue;
-        const px = x * 16 + 5 + (index * 29 + Math.floor(time * 5)) % (w * 16 - 12);
-        const py = y * 16 + 5 + index * 13 % (h * 16 - 10);
-        fill(ctx, px, py, 5, 1, 'rgba(169, 224, 208, ' + (strength * .43) + ')');
+        if (strength < .12) continue;
+        const length = current && w > 1 ? 10 : 5;
+        const px = x * 16 + 3 + (index * 29 + Math.floor(time * (current ? 24 : 6))) % (w * 16 - length - 6);
+        const py = y * 16 + 4 + index * 13 % (h * 16 - 9);
+        fill(ctx, px, py, length, 1, 'rgba(169, 236, 219, ' + (strength * (current ? .69 : .42)) + ')');
+        if (current) fill(ctx, px + 1, py + 2, 4, 1, 'rgba(108, 207, 195, ' + (strength * .5) + ')');
       }
     }
   }
