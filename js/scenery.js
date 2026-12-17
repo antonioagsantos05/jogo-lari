@@ -37,7 +37,7 @@ const scenery = (() => {
       trim: '#efdc9199', glow: '#e8c76c4d', effect: 'pollen', stone: 1, wallWash: '#32736756', water: ['#155257', '#3e938d', '#a4dbc5']},
     aqueduct: {floor: '#3d4c56', texture: 'slate', path: '#60777c', border: '#33505d', highlight: '#d2b389', outer: '#272f3a',
       trim: '#dfae7ba8', glow: '#9bc0cf34', effect: 'spray', wallWash: '#2f56664f', water: ['#203b53', '#4a7792', '#aad0d9']},
-    cloister: {floor: '#52623b', texture: 'grass', path: '#97785a', border: '#594b3c', highlight: '#d1ad76', outer: '#34392e',
+    cloister: {floor: '#4d6438', texture: 'grass', path: '#93805e', border: '#625540', highlight: '#cab38a', outer: '#34392e',
       trim: '#df9f729f', glow: '#ffb86c48', effect: 'petals', stone: 1, wallWash: '#6f80543d', water: ['#445957', '#789a82', '#c5c798']},
     arena: {floor: '#50364b', texture: 'slate', path: '#615065', border: '#3d2b46', highlight: '#b489a3', outer: '#322333',
       trim: '#b588a77b', glow: '#c17a9d48', effect: 'ash', wallWash: '#61345548'},
@@ -209,6 +209,30 @@ const scenery = (() => {
         } else {
           fill(ctx, x + 4, y + 9, 5, 1, theme.border);
           fill(ctx, x + 5, y + 8, 3, 1, theme.trim);
+        }
+      }
+    }
+  }
+
+  function orchardGround(ctx, tiles, theme) {
+    for (const [row, line] of tiles.entries()) {
+      for (const [col, tile] of line.entries()) {
+        const x = col * 16;
+        const y = row * 16;
+        const seed = row * 19 + col * 13;
+        if (tile === ':') {
+          fill(ctx, x, y, 16, 16, theme.path);
+          const joint = 4 + seed % 7;
+          fill(ctx, x + 2, y + 14, 13, 1, '#70624c87');
+          fill(ctx, x + joint, y + 7, 1, 7, '#70624c87');
+          fill(ctx, x + 2, y + 7, 12, 1, '#b8a581a2');
+          if (seed % 4 === 0) fill(ctx, x + 4, y + 2, 3, 1, '#ccba92a5');
+        } else if (tile === '.' && seed % 4 !== 0) {
+          const offset = seed % 6;
+          fill(ctx, x + 3 + offset, y + 10, 5, 1, '#344e33b0');
+          fill(ctx, x + 5 + offset, y + 7, 1, 3, '#8da156');
+          fill(ctx, x + 7 + offset, y + 8, 1, 2, '#799650');
+          if (seed % 5 < 2) fill(ctx, x + 2 + offset, y + 6, 2, 2, seed % 2 ? '#d69964' : '#b7bb76');
         }
       }
     }
@@ -386,26 +410,16 @@ const scenery = (() => {
     const rows = tiles.length;
     const floor = new Path2D();
     floor.rect(0, 0, cols * 16, rows * 16);
-    const textureAmount = theme.texture === 'grass' ? .62 : .39;
+    const orchard = chapter.style === 'cloister';
+    const textureAmount = orchard ? .29 : theme.texture === 'grass' ? .62 : .39;
     material(ctx, floor, theme.floor, theme.texture, textureAmount);
     const curved = outdoors.has(chapter.style);
     const paved = theme.stone !== undefined || chapter.boss || chapter.antonio || chapter.style === 'aqueduct';
     const pathTexture = paved ? 'slate' : curved ? 'earth' : null;
-    material(ctx, mask(tiles, ':', curved), theme.path, pathTexture, paved ? .22 : .55);
+    if (orchard) orchardGround(ctx, tiles, theme);
+    else material(ctx, mask(tiles, ':', curved), theme.path, pathTexture, paved ? .22 : .55);
     drawEdges(ctx, tiles, ':', theme.border, theme.highlight);
     runnerDetail(ctx, tiles, chapter, theme);
-
-    if (chapter.style === 'cloister') {
-      const grass = new Path2D();
-      for (const [row, line] of tiles.entries()) {
-        for (const [col, tile] of line.entries()) {
-          if (tile === '.' && (row * 7 + col * 11) % 17 < 4) {
-            grass.ellipse(col * 16 + 8, row * 16 + 9, 7, 4, 0, 0, Math.PI * 2);
-          }
-        }
-      }
-      material(ctx, grass, '#4d5744', 'grass', .28);
-    }
 
     if (chapter.water) paintWater(ctx, tiles, chapter, theme);
     if (chapter.bridge || chapter.bowBridge || chapter.sluice) paintBridge(ctx, tiles);

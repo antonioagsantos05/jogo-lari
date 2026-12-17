@@ -9,6 +9,8 @@ const art = (() => {
   rollSheet.src = 'assets/scenery/lari-esquiva-arco.webp';
   const bowSheet = new Image();
   bowSheet.src = 'assets/scenery/lari-arco-calibrado.webp';
+  const floorDetails = new Image();
+  floorDetails.src = 'assets/scenery/placas-ralos-e-portais.webp';
   const forestFoes = new Image();
   forestFoes.src = 'assets/scenery/arqueiro-morcego.webp';
   const chestSheet = new Image();
@@ -83,6 +85,15 @@ const art = (() => {
     if (flip) ctx.scale(-1, 1);
     ctx.drawImage(sheet, col * size, row * size, size, size, -size / 2, -size + 2, size, size);
     ctx.restore();
+    return true;
+  }
+
+  function floorSprite(index, x, y, width, height = width, cropWidth = 48, cropHeight = 48) {
+    if (!floorDetails.naturalWidth) return false;
+    const sx = index % 3 * 48 + (48 - cropWidth) / 2;
+    const sy = Math.floor(index / 3) * 48 + (48 - cropHeight) / 2;
+    ctx.drawImage(floorDetails, sx, sy, cropWidth, cropHeight,
+      Math.round(x - width / 2), Math.round(y - height / 2), width, height);
     return true;
   }
 
@@ -492,29 +503,30 @@ const art = (() => {
   }
 
   function sidePassage({x, y, heading}, open) {
-    if (gateArt(2, x - heading * 2, y + 14, 27, 47, Number(open))) {
-      if (open) box(x - heading * 4, y - 3, 2, 3, '#d7c88d');
-      return;
-    }
-    for (const dy of [-19, 19]) {
-      box(x - 6, y + dy - 6, 12, 9, '#353849');
-      box(x - 5, y + dy - 6, 10, 2, '#b8a382');
-      box(x - 4, y + dy - 4, 8, 1, '#d2bb8d');
+    const edge = x + heading * 9;
+    const threshold = Math.min(edge, x - heading * 14);
+    box(threshold, y - 23, 23, 46, '#333544');
+    box(threshold, y - 18, 23, 36, open ? '#868280' : '#55505d');
+    for (const dy of [-24, 19]) {
+      box(threshold, y + dy, 25, 6, '#262938');
+      box(threshold, y + dy, 23, 3, '#a39888');
+      if (!floorSprite(5, edge, y + dy + 2, 14)) {
+        box(edge - 4, y + dy - 2, 8, 10, '#444659');
+        box(edge - 3, y + dy - 2, 6, 2, '#c7b497');
+      }
     }
     if (!open) {
-      for (let dy = -15; dy <= 15; dy += 10) {
-        box(x - 5, y + dy - 5, 10, 10, '#393748');
-        box(x - 4, y + dy - 4, 8, 7, '#716654');
-        box(x - 4, y + dy - 4, 7, 1, '#b09a76');
+      box(x - 4, y - 21, 8, 42, '#322940');
+      for (let dy = -17; dy <= 17; dy += 5) {
+        box(x - 5, y + dy, 10, 2, '#7a7582');
+        box(x - heading * 4, y + dy, 2, 1, '#c2bdba');
       }
-      box(x - 2, y - 3, 4, 5, '#d5a660');
+      box(x - 2, y - 2, 5, 5, '#bb875c');
+      box(x, y, 1, 2, '#423044');
       return;
     }
-    for (const dx of [-8, 3]) {
-      const mark = x + dx * heading;
-      silhouette(mark, y, [[-4 * heading,-4],[2 * heading,-4],[6 * heading,0],
-        [2 * heading,4],[-4 * heading,4],[0,0]], '#e5cd94');
-    }
+    const mark = x - heading * 5;
+    silhouette(mark, y, [[-5 * heading,-2],[0,-2],[0,-5],[7 * heading,0],[0,5],[0,2],[-5 * heading,2]], '#ffe4a6');
   }
 
   function secretDoor({x, y, open, kind}) {
@@ -581,11 +593,27 @@ const art = (() => {
   }
 
   function companionPlate({x, y}, ready, held, paw) {
-    plate(x, y, held);
-    const color = held ? '#ffffca' : ready ? '#7a523e' : '#61576d';
+    oval(x, y + 3, 11, 6, '#25332ca0');
+    ctx.save();
+    ctx.globalAlpha = ready ? 1 : .68;
+    const spriteLoaded = floorSprite(paw ? 0 : 1, x, y, 24);
+    ctx.restore();
+    if (spriteLoaded) {
+      if (held) {
+        oval(x, y - 1, 9, 5, '#b6f08c49');
+        box(x - 6, y + 4, 12, 1, '#bcf69a');
+      }
+      return;
+    }
+    box(x - 10, y - 7, 20, 15, '#303742');
+    box(x - 9, y - 7, 18, 11, held ? '#82975e' : ready ? '#ae9876' : '#6f6d72');
+    box(x - 8, y - 6, 16, 1, '#e3d6a9');
+    box(x - 9, y + 4, 18, 3, held ? '#596b50' : '#6a675e');
+    for (const dx of [-7, 6]) box(x + dx, y + 1, 1, 1, '#483d3d');
+    const color = held ? '#ffffc3' : ready ? '#493a37' : '#d2c9ae';
     if (paw) {
-      box(x - 2, y, 4, 3, color);
-      for (const dx of [-3, 0, 3]) box(x + dx - 1, y - 3, 2, 2, color);
+      box(x - 2, y, 5, 3, color);
+      for (const dx of [-4, 0, 4]) box(x + dx - 1, y - 4, 2, 3, color);
     } else {
       box(x - 3, y - 2, 2, 4, color);
       box(x + 1, y - 3, 2, 4, color);
@@ -728,8 +756,11 @@ const art = (() => {
     oval(x, y, 9, 5, '#463039a0');
     oval(x, y - 2, 7, 4, active ? '#a47652' : '#765340');
     if (active) {
-      box(x - 4, y - 7, 8, 7, '#e5ab58');
-      box(x - 2, y - 6, 4, 4, '#ffe8a3');
+      if (floorSprite(2, x, y - 2, 22)) return;
+      oval(x, y - 2, 8, 5, '#645b4a');
+      oval(x, y - 3, 7, 4, '#a49a77');
+      silhouette(x, y - 3, [[-4,0],[0,-3],[4,0],[0,3]], '#5c6548');
+      box(x - 1, y - 4, 2, 2, '#e4be76');
       return;
     }
     const mark = Math.sin(time * 4) > 0 ? '#f0ca89' : '#c19a6d';
@@ -737,19 +768,30 @@ const art = (() => {
     box(x - 2, y - 3, 4, 2, mark);
   }
 
-  function trap({x, y}, phase, time) {
-    box(x - 24, y - 8, 48, 16, '#292936');
-    box(x - 23, y - 7, 46, 14, '#5f5967');
-    for (let dx = -20; dx <= 20; dx += 5) box(x + dx - 1, y - 5, 2, 10, '#22242e');
+  function trap({x, y, halfWidth, halfDepth}, phase, time) {
+    const width = halfWidth * 2;
+    const depth = halfDepth * 2;
+    if (!floorSprite(3, x, y, width, depth, 46, 16)) {
+      box(x - halfWidth, y - halfDepth, width, depth, '#292936');
+      box(x - halfWidth + 1, y - halfDepth + 1, width - 2, depth - 2, '#5b6672');
+      box(x - halfWidth + 2, y - 4, width - 4, 8, '#232631');
+      for (let dx = -halfWidth + 4; dx < halfWidth - 1; dx += 5) {
+        box(x + dx, y - 4, 2, 8, '#77808b');
+        box(x + dx, y + 4, 2, 1, '#393d4d');
+      }
+    }
     if (phase === 'rest') return;
-    const color = phase === 'fire' ? '#ffdf96' : '#e9786e';
-    box(x - 23, y - 7, 46, 1, color);
-    box(x - 23, y + 6, 46, 1, color);
+    const color = phase === 'fire' ? '#ffb35c' : '#e98552';
+    box(x - halfWidth + 2, y - halfDepth + 1, width - 4, 1, color);
+    box(x - halfWidth + 2, y + halfDepth - 1, width - 4, 1, color);
+    oval(x, y, halfWidth, halfDepth - 1, phase === 'fire' ? '#ff742d69' : '#e6843b55');
     if (phase === 'fire') {
-      for (let dx = -21; dx <= 21; dx += 6) {
-        const height = 9 + Math.round(4 * Math.sin(time * 18 + dx));
-        silhouette(x + dx, y, [[-3,4],[-4,-1],[0,-height],[4,-2],[3,4]], '#f67a61');
-        silhouette(x + dx, y, [[-1,3],[-2,0],[0,-height + 4],[2,0],[1,3]], '#ffe0a0');
+      for (let dx = -18; dx <= 18; dx += 6) {
+        const height = motion.matches ? 14 : 14 + Math.round(5 * Math.sin(time * 18 + dx));
+        if (floorSprite(4, x + dx, y + 4 - height / 2, 10, height, 30, 48)) continue;
+        silhouette(x + dx, y, [[-4,4],[-4,-3],[0,-height],[5,-4],[4,4]], '#df572e');
+        silhouette(x + dx, y, [[-3,3],[-1,-5],[0,5-height],[3,0],[2,4]], '#ffae53');
+        box(x + dx, y - 2, 1, 4, '#fff1b0');
       }
     }
   }

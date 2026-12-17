@@ -241,6 +241,35 @@
   .game[data-mode="play"] #controls { background: transparent; box-shadow: none; }
 }
 
+.tablet-overlay {
+  align-items: end;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent 24%, #1914258c);
+}
+.tablet-overlay .tablet-card {
+  width: min(100%, 430px);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px;
+  border: 2px solid #b6976a;
+  border-radius: 5px;
+  background: linear-gradient(154deg, #423a45, #2a2837);
+  box-shadow: inset 0 0 0 3px #635367, 0 6px 18px #161423a0;
+  color: #ffedce;
+}
+.tablet-card .intro { color: #f0dec6; line-height: 1.48; }
+.tablet-card button { min-height: 44px; }
+.tablet-order {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.tablet-order li { flex: 0 1 80px; padding: 5px; border: 1px solid #a79575; background: #242330; }
+.tablet-order span { display: block; font-size: 22px; color: #f3ce87; }
+
 .conversation-overlay {
   --frame: #c99959;
   --frame-light: #f5d9a0;

@@ -113,7 +113,7 @@ const chapters = [
     targets: [[13, 7], [18, 7], [21, 10]],
     relay: {plate: [8, 16], target: 2},
     foes: [['bat', 19, 15], ['archer', 8, 7]],
-    lanterns: [[13, 13], [18, 13], [9, 10]]
+    lanterns: [[10, 14], [20, 14], [9, 12]]
   },
   {
     name: 'Aqueduto das Sombras', style: 'aqueduct', track: 'aqueduct', height: 23,

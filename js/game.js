@@ -82,7 +82,7 @@ function save(index) {
 }
 
 function newJournal() {
-  return {collection: new Set(), secrets: new Set(), discoveries: new Set(), bow: false, weapon: 'sword', waterLow: false, sluiceKey: false};
+  return {collection: new Set(), secrets: new Set(), discoveries: new Set(), bow: false, weapon: 'sword', waterLow: false, sluiceKey: false, dodgeUnlocked: false};
 }
 
 function readJournal() {
@@ -97,6 +97,7 @@ function readJournal() {
     journal.weapon = journal.bow && saved.weapon === 'bow' ? 'bow' : 'sword';
     journal.waterLow = saved.waterLow === true;
     journal.sluiceKey = saved.sluiceKey === true;
+    journal.dodgeUnlocked = saved.dodgeUnlocked === true;
   } catch {
     // Storage is optional when the browser blocks it.
   }
@@ -104,10 +105,10 @@ function readJournal() {
 }
 
 function saveJournal() {
-  const {collection, secrets, discoveries, bow, weapon, waterLow, sluiceKey} = journey.journal;
+  const {collection, secrets, discoveries, bow, weapon, waterLow, sluiceKey, dodgeUnlocked} = journey.journal;
   try {
     localStorage.setItem(journalName, JSON.stringify({collection: [...collection], secrets: [...secrets],
-      discoveries: [...discoveries], bow, weapon, waterLow, sluiceKey}));
+      discoveries: [...discoveries], bow, weapon, waterLow, sluiceKey, dodgeUnlocked}));
   } catch {
     // The equipment and collection remain available during the current session.
   }
@@ -115,9 +116,11 @@ function saveJournal() {
 
 function makeLevel(index, journal = journey?.journal || readJournal(), freed = false) {
   const needsBow = index > gardenIndex && !journal.bow;
+  const previouslyPassedAlbus = index > albusIndex && !journal.dodgeUnlocked;
   if (needsBow) journal.bow = true;
+  if (previouslyPassedAlbus) journal.dodgeUnlocked = true;
   journey = createJourney(index, journal, freed);
-  if (needsBow) saveJournal();
+  if (needsBow || previouslyPassedAlbus) saveJournal();
   const start = journey.areas[index].start;
   const maxHp = baseHealth + Number(journal.collection.has('coracao'));
   hero = {...start, hp: maxHp, maxHp, facing: {x: 0, y: -1}, swing: null,
@@ -172,6 +175,7 @@ function travelTo(destination, inputX = 0) {
   engine.tween(fade, {opacity: 1, duration, onUpdate: paint, onComplete: () => {
     hero.x = destination.x;
     hero.y = destination.y;
+    if (inputX) hero.facing = {x: inputX, y: 0};
     Object.assign(dog, {x: hero.x - inputX * 7, y: hero.y + (inputX ? 0 : 8), task: null, refresh: 0});
     if (blocked(dog.x, dog.y)) Object.assign(dog, {x: hero.x, y: hero.y});
     followRegion();
@@ -404,6 +408,30 @@ function speak(speaker, line, anchor, actions) {
   return text;
 }
 
+function readTablet(title, line, actions = [], glyphs = []) {
+  setMode('dialogue');
+  panel.classList.add('tablet-overlay');
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-label', title);
+  const tablet = card(title, line, [...actions, ['Fechar leitura', resumeGame, actions.length > 0]]);
+  tablet.classList.add('tablet-card');
+  if (glyphs.length) {
+    const order = document.createElement('ol');
+    order.className = 'tablet-order';
+    const symbols = {Lua: '☾', Sol: '☀', Estrela: '✦'};
+    for (const glyph of glyphs) {
+      const step = document.createElement('li');
+      const symbol = document.createElement('span');
+      symbol.textContent = symbols[glyph];
+      symbol.setAttribute('aria-hidden', 'true');
+      step.append(symbol, glyph);
+      order.append(step);
+    }
+    tablet.insertBefore(order, tablet.querySelector('button'));
+  }
+}
+
 function meetAntonio(showFinalLine = false) {
   level.cleared = true;
   save(completedIndex);
@@ -429,8 +457,8 @@ function meetAntonio(showFinalLine = false) {
   name.textContent = 'Antonio';
   const line = document.createElement('p');
   const lines = [
-    'Eu sabia que você viria. Desde o nosso primeiro encontro, em 29 de outubro, eu já queria viver outras aventuras com você.',
-    'A vida é bem melhor do seu lado! Eu te amo. ♥'
+    'Eu sabia que você ia me salvar, princesa! Mas você demorou um pouco... rsrsrs',
+    'Mas finalmente juntos novamente, a vida é bem melhor do seu lado! Eu te amo muito. ♥'
   ];
   line.textContent = lines[0];
   quote.append(name, line);
@@ -519,7 +547,7 @@ function mapObjectives(area) {
   }
   if (chapter.bridge) count('Cordas cortadas', area.count, area.items.length);
   if (chapter.leaps) goals.push('Atravesse pelas pedras da correnteza.');
-  if (area.mage) count('Aprenda a esquiva com Albus', area.dodgeQuestion, dodgeQuestions.length);
+  if (area.mage) count('Quiz do Albus', area.quiz, quizData.length);
   if (area.plates.length) {
     count('Blocos nas placas', area.plates.filter(plate => area.blocks.some(block => distance(plate, block) < 1)).length, area.plates.length);
     if (!journey.journal.bow) goals.push('Pegue o arco no baú do jardim.');
@@ -1039,8 +1067,8 @@ function damageBoss(monster, amount) {
     level.braziers.forEach(brazier => { brazier.lit = true; });
     monster.complaining = true;
     sound.scene(level.chapter.track);
-    speak('Monstro da Saudade', 'Perdi?! Que desaforo. E eu que ensaiei aquela entrada a noite toda! O Antonio está preso atrás do mirante.', monster, [
-      ['Continuar', () => speak('Lari', 'Da próxima vez, ensaia pedir licença.', hero, [
+    speak('Monstro da Saudade', 'Perdi?! Que desaforo. EU VOLTAREIIIIII', monster, [
+      ['Continuar', () => speak('Lari', 'Sai fora coisa feia', hero, [
         ['Continuar', () => {
           monster.complaining = false;
           finishRegion();
@@ -1448,7 +1476,7 @@ function nearby() {
 }
 
 function canDodge() {
-  return journey.checkpoint > albusIndex || journey.areas[albusIndex].cleared;
+  return journey.journal.dodgeUnlocked;
 }
 
 function dodge() {
@@ -1472,10 +1500,13 @@ function interact() {
   if (dog.task && ['scent', 'scentTrail', 'sluiceVent', 'dogPlate', 'vent', 'dig'].includes(target.kind)) return;
   switch (target.kind) {
     case 'sign':
-      resetBlocks();
+      readTablet('Placa do jardim', 'Recoloque os blocos em suas posições iniciais.', [['Repor blocos', () => {
+        resetBlocks();
+        resumeGame();
+      }]]);
       break;
     case 'marker':
-      speak(target.name, target.line, target, [['Continuar', resumeGame]]);
+      readTablet(target.name, target.line);
       break;
     case 'windDial':
       target.turn = (target.turn + 1) % 4;
@@ -1484,8 +1515,7 @@ function interact() {
       break;
     case 'runeSeal': {
       const glyphs = ['Lua', 'Sol', 'Estrela'];
-      const inscription = target.order.map(index => glyphs[index]).join(' → ');
-      speak('Inscrição', inscription, target, [['Continuar', resumeGame]]);
+      readTablet('Inscrição dos cristais', 'Ative os cristais na ordem gravada na pedra.', [], target.order.map(index => glyphs[index]));
       break;
     }
     case 'moss':
@@ -1551,12 +1581,8 @@ function interact() {
       break;
     case 'mage':
       if (!level.cleared) {
-        speak('Mago Albus', 'O Monstro da Saudade passou por aqui. Antes de ir atrás dele, quero ver se você sabe escapar de um ataque.', target, [
-          ['Continuar', askDodge]
-        ]);
-      } else if (!level.quizReward) {
-        speak('Mago Albus', 'Quer responder ao meu desafio antes de seguir?', target, [
-          ['Responder ao desafio', ask], ['Seguir viagem', () => setMode('play'), true]
+        speak('Mago Albus', 'Acerte as perguntas do meu quiz e eu te ensino a esquivar.', target, [
+          ['Responder ao quiz', ask]
         ]);
       } else {
         speak('Mago Albus', 'O caminho continua ao norte. Confie no Loki!', target, [['Continuar', () => setMode('play')]]);
@@ -1609,27 +1635,6 @@ function interact() {
   }
 }
 
-function askDodge() {
-  const [question, answers, correct] = dodgeQuestions[level.dodgeQuestion];
-  const line = speak('Mago Albus', question, level.mage, answers.map((answer, index) => [answer, () => {
-    if (index !== correct) {
-      line.textContent = 'Pense mais um pouco. ' + question;
-      sound.effect('locked');
-      return;
-    }
-    sound.effect('pick');
-    level.dodgeQuestion++;
-    if (level.dodgeQuestion < dodgeQuestions.length) {
-      askDodge();
-      return;
-    }
-    speak('Mago Albus', 'Pronto, Lari. No celular, segure a direção e toque em B para rolar. No teclado, use Shift.', level.mage, [
-      ['Continuar', () => { finishRegion(); setMode('play'); }]
-    ]);
-  }]));
-  line.setAttribute('aria-live', 'polite');
-}
-
 function ask() {
   const [question, answers, correct] = quizData[level.quiz];
   let line;
@@ -1647,14 +1652,12 @@ function ask() {
       ]);
     } else if (level.quiz < quizData.length) ask();
     else {
-      speak('Mago Albus', 'Você acertou, Lari. Descanse um pouco antes de seguir.', level.mage, [
-        ['Recuperar corações', () => {
-          level.quizReward = true;
-          hero.hp = hero.maxHp;
-          sound.effect('key');
-          setMode('play');
-        }]
-      ]);
+      journey.journal.dodgeUnlocked = true;
+      saveJournal();
+      hero.hp = hero.maxHp;
+      finishRegion();
+      speak('Mago Albus', 'Você aprendeu a esquiva! No celular, toque em B longe de uma interação. No teclado, use Shift.',
+        level.mage, [['Continuar', resumeGame]]);
     }
   }]);
   actions.push(['Conversar depois', () => setMode('play'), true]);
@@ -2047,7 +2050,7 @@ function update(dt) {
     }
   }
   for (const trap of level.traps) {
-    if (trapPhase(trap) === 'fire' && Math.abs(hero.y - trap.y) < 12 && Math.abs(hero.x - trap.x) < 25) damage(trap);
+    if (trapPhase(trap) === 'fire' && Math.abs(hero.y - trap.y) <= trap.halfDepth && Math.abs(hero.x - trap.x) <= trap.halfWidth) damage(trap);
   }
   if (level.rabbit?.escape !== undefined) level.rabbit.escape = Math.min(1, level.rabbit.escape + dt * 1.5);
   for (const item of level.items) {
@@ -2129,7 +2132,7 @@ function updateHud() {
   }
   if ($('#inventory').textContent !== inventory) $('#inventory').textContent = inventory;
   const target = nearby();
-  const verbs = {sign: 'Repor', runeSeal: 'Ler', windDial: 'Girar', moss: 'Examinar', echoDoor: 'Tocar pedra', thicket: 'Cortar galhos', dogPlate: dog.waiting ? 'Chamar Loki' : 'Fica!',
+  const verbs = {sign: 'Ler', runeSeal: 'Ler', windDial: 'Girar', moss: 'Examinar', echoDoor: 'Tocar pedra', thicket: 'Cortar galhos', dogPlate: dog.waiting ? 'Chamar Loki' : 'Fica!',
     scent: 'Farejar', scentTrail: 'Farejar', rabbit: 'Ajudar', valve: !level.sluice?.unlocked ? 'Examinar' : level.sluice.low ? 'Subir água' : 'Baixar água',
     latch: 'Pegar', trailStone: 'Viajar',
     maintenance: 'Passagem', sluiceVent: dog.waiting ? 'Chamar Loki' : 'Mandar Loki',
@@ -2349,6 +2352,7 @@ window.addEventListener('keydown', event => {
   }
   if (event.code === 'Escape' && !event.repeat) {
     if (screen.mode === 'paused') screen.resume();
+    else if (panel.classList.contains('tablet-overlay')) resumeGame();
     else if (screen.mode === 'play') pauseGame();
     return;
   }

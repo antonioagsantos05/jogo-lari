@@ -24,7 +24,7 @@ function createJourney(checkpoint, journal, freed = false) {
       blocks: (chapter.blocks || []).map(coords => ({...local(coords), kind: 'block'})),
       plates: (chapter.plates || []).map(local),
       targets: (chapter.targets || []).map(coords => ({...local(coords), active: false})),
-      traps: (chapter.traps || []).map((coords, index) => ({...local(coords), offset: index * .7})),
+      traps: (chapter.traps || []).map((coords, index) => ({...local(coords), halfWidth: 23, halfDepth: 7, offset: index * .7})),
       windDials: (chapter.windDials || []).map(([x, y, turn, goal], index) => ({
         ...local([x, y]), kind: 'windDial', turn, goal, index
       })),
@@ -33,7 +33,7 @@ function createJourney(checkpoint, journal, freed = false) {
         {...local(entry), kind: 'leap', outlet: local(exit)},
         {...local(exit), kind: 'leap', outlet: local(entry)}
       ]),
-      cleared: Boolean(freed && chapter.antonio), count: 0, quiz: 0, dodgeQuestion: 0, quizReward: false,
+      cleared: Boolean((freed && chapter.antonio) || (chapter.mage && journal.dodgeUnlocked)), count: 0, quiz: 0,
       sparks: [], shots: [], arrows: [], cellOpen: freed, cellKey: freed, gateLift: Number(freed)
     };
     for (const kind of ['mage', 'boss', 'antonio', 'cell', 'vent', 'prisonKey', 'rabbit', 'trailStone', 'landmark']) {
@@ -125,7 +125,7 @@ function createJourney(checkpoint, journal, freed = false) {
     }
     area.solidProps = [
       area.bonus, area.equipment, area.bowBridge?.chest, area.bowBridge?.beacon, area.sluice?.chest, area.sluice?.valve,
-      area.marker, area.resetStone, area.runeSeal, area.sluice?.relay.target, ...area.lanterns, ...area.targets, ...(area.braziers || []), ...area.pots,
+      area.marker, area.resetStone, area.runeSeal, area.mage, area.sluice?.relay.target, ...area.lanterns, ...area.targets, ...(area.braziers || []), ...area.pots,
       ...area.windDials, ...area.items.filter(item => item.kind === 'rope'), ...area.sideSecrets.map(secret => secret.chest)
     ].filter(Boolean);
     if (index < checkpoint) {
@@ -156,7 +156,7 @@ function createJourney(checkpoint, journal, freed = false) {
     const out = point([exit.out[0], exit.out[1] + area.top]);
     const entrance = point([exit.in[0], exit.in[1] + nextArea.top]);
     const heading = exit.out[0] === 1 ? -1 : 1;
-    area.sideOut = {...out, heading, destination: nextArea.start};
+    area.sideOut = {...out, heading, destination: {x: entrance.x + heading * tileSize, y: entrance.y}};
     nextArea.sideIn = {...entrance, heading: -heading, destination: {x: out.x - heading * tileSize, y: out.y}};
   }
   const tiles = areas.slice().reverse().flatMap(area => area.tiles);
