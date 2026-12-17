@@ -120,6 +120,14 @@
       note(pitch, context.currentTime, .75, .11, 'sine');
       note(pitch * 2, context.currentTime + .035, .4, .024, 'sine');
     },
+    echo(index, proximity) {
+      if (!enabled || context?.state !== 'running') return;
+      const pitch = [392, 523.25, 659.25][index];
+      const volume = .025 + proximity * .08;
+      const now = context.currentTime;
+      note(pitch, now, .34, volume, 'sine', channel, .02);
+      note(pitch * 1.5, now + .16, .31, volume * .33, 'sine', channel, .04);
+    },
     effect(name) {
       if (!enabled || context?.state !== 'running') return;
       const effects = {sword: [280, 170], finish: [390, 245, 130], bow: [460, 260], jump: [300, 530],

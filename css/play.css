@@ -5,6 +5,7 @@
   --play-edge: #ac8d607a;
 }
 .game[data-mode="play"][data-scene="river"] { --play-ink: #27383e; --play-gold: #dfedc1; }
+.game[data-mode="play"][data-scene="current"] { --play-ink: #1b3850; --play-gold: #c4f0ef; }
 .game[data-mode="play"][data-scene="grove"] { --play-ink: #28213e; --play-gold: #e1c5a2; }
 .game[data-mode="play"][data-scene="ruins"] { --play-ink: #372421; --play-gold: #ffcf99; }
 .game[data-mode="play"][data-scene="castle"] { --play-ink: #1d2c38; --play-gold: #d7daba; }
@@ -342,6 +343,7 @@
 }
 .souvenir-sprite[data-sheet="achados"] { background-image: url("../assets/scenery/achados.webp"); background-size: 400% 200%; }
 .souvenir-sprite[data-sheet="equipamentos"] { background-image: url("../assets/scenery/equipamentos.webp"); }
+.souvenir-sprite[data-sheet="rastros-e-ecos"] { background-image: url("../assets/scenery/rastros-e-ecos.webp"); }
 .souvenir-list small { display: block; color: #dbd7bd; }
 .actions { position: relative; }
 .game[data-mode="play"] .actions #equip {

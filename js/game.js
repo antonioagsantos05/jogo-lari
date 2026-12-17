@@ -92,7 +92,7 @@ function readJournal() {
     if (Array.isArray(saved.collection)) journal.collection = new Set(saved.collection.filter(id => Object.hasOwn(souvenirs, id)));
     if (Array.isArray(saved.secrets)) journal.secrets = new Set(saved.secrets.filter(id => Object.hasOwn(souvenirs, id)));
     if (Array.isArray(saved.discoveries)) journal.discoveries = new Set(saved.discoveries.filter(id =>
-      ['relay', 'maintenance', 'trailStones', 'orchardTracks'].includes(id)));
+      ['relay', 'maintenance', 'trailStones', 'orchardTracks', 'maca', 'fita'].includes(id)));
     journal.bow = saved.bow === true;
     journal.weapon = journal.bow && saved.weapon === 'bow' ? 'bow' : 'sword';
     journal.waterLow = saved.waterLow === true;
@@ -541,7 +541,8 @@ function mapObjectives(area) {
 }
 
 function mapSouvenirs(area) {
-  return [area.bonus?.id, area.bowBridge?.chest.id, area.sluice?.chest.id, area.rabbit && 'coracao'].filter(Boolean);
+  return [area.bonus?.id, area.bowBridge?.chest.id, area.sluice?.chest.id, area.rabbit && 'coracao',
+    ...area.sideSecrets.map(secret => secret.chest.id)].filter(Boolean);
 }
 
 function mapShortcut(area) {
@@ -858,7 +859,7 @@ function lineClear(from, to, edge = 0) {
   return true;
 }
 
-function attack() {
+function attack(aim) {
   if (screen.mode !== 'play' || hero.dodge > 0 || hero.leap || hero.push || level.sluice?.transition) return;
   if (journey.journal.weapon === 'bow') {
     fireArrow();
@@ -868,7 +869,8 @@ function attack() {
     if (hero.swing.time > hero.swing.windup) hero.swing.queued = true;
     return;
   }
-  aimWhileMoving();
+  if (aim) hero.facing = aim;
+  else aimWhileMoving();
   const index = hero.comboTime > 0 ? hero.combo : 0;
   hero.swing = {...swordMoves[index], index, time: 0, queued: false, hits: new Set()};
 }
@@ -886,7 +888,7 @@ function fireArrow() {
   if (hero.shotCooldown > 0) return;
   aimWhileMoving();
   hero.bowFacing = hero.facing;
-  hero.bowShot = {area: level, remaining: .105};
+  hero.bowShot = {area: level, remaining: .15, aim: null};
   hero.shotCooldown = .44;
 }
 
@@ -897,12 +899,15 @@ function aimWhileMoving() {
 }
 
 function releaseArrow(dt) {
-  if (!hero.bowShot) return;
-  hero.bowShot.remaining -= dt;
-  if (hero.bowShot.remaining > 0) return;
-  const sameArea = hero.bowShot.area === level;
+  const shot = hero.bowShot;
+  if (!shot) return;
+  if (shot.aim) hero.facing = shot.aim;
+  else aimWhileMoving();
+  hero.bowFacing = hero.facing;
+  shot.remaining -= dt;
+  if (shot.remaining > 0) return;
   hero.bowShot = null;
-  if (!sameArea) return;
+  if (shot.area !== level) return;
   const facing = hero.bowFacing;
   level.arrows.push({
     x: hero.x + facing.x * 5, y: hero.y + facing.y * 5,
@@ -1417,7 +1422,8 @@ function checkGoal() {
 
 function nearby() {
   const bonus = !level.secret || level.secret.open ? level.bonus : null;
-  const chests = [bonus, level.bowBridge?.beacon.lit ? level.bowBridge.chest : null, level.sluice?.low ? level.sluice.chest : null]
+  const sideChests = level.sideSecrets.filter(({gate}) => gate.open).map(({chest}) => chest);
+  const chests = [bonus, level.bowBridge?.beacon.lit ? level.bowBridge.chest : null, level.sluice?.low ? level.sluice.chest : null, ...sideChests]
     .filter(chest => chest && !journey.journal.collection.has(chest.id) && lineClear(hero, chest));
   const equipment = journey.journal.bow ? null : level.equipment;
   const finale = level.cellOpen ? level.antonio : level.cell;
@@ -1425,17 +1431,19 @@ function nearby() {
   const blocks = level.cleared ? [] : level.blocks;
   const digs = dog.task ? [] : level.digs.filter(dig => !dig.active);
   const ropes = level.chapter.bridge ? level.items.filter(rope => !rope.active) : [];
-  const secret = level.secret && !level.secret.open && level.secret.kind !== 'thicket' ? level.secret : null;
+  const secret = level.secret && !level.secret.open ? level.secret : null;
   const dogPlate = level.dogPlate && !level.cleared && level.digs.every(dig => dig.active) ? level.dogPlate : null;
   const trail = journey.journal.bow ? level.trailStone : null;
   const latch = level.sluice?.unlatched ? null : level.sluice?.latch;
   const relay = level.sluice?.unlocked ? null : level.sluice?.relay.vent;
   const tracks = level.secret?.open || journey.journal.discoveries.has('orchardTracks') ? null : level.scentTrail;
+  const sidePaths = level.sideSecrets.filter(({gate}) => !gate.open).map(({gate, trail}) => trail || gate);
   const rabbit = level.secret?.open && !journey.journal.collection.has('coracao') ? level.rabbit : null;
   return [level.cleared ? null : level.resetStone, level.runeSeal, level.mage, finale, vent, ...chests, equipment, secret, dogPlate,
     trail, level.sluice?.valve, latch, relay, tracks, level.maintenance, rabbit, level.marker, ...(level.cleared ? [] : level.windDials),
-    ...blocks, ...level.leaps, ...digs, ...ropes]
+    ...blocks, ...level.leaps, ...digs, ...ropes, ...sidePaths]
     .filter(target => target && distance(hero, target) < (target.kind === 'leap' ? 15 : 22))
+    .filter(target => !['mage', 'antonio', 'block', 'echoDoor'].includes(target.kind) || lineClear(hero, target, 9))
     .sort((a, b) => distance(hero, a) - distance(hero, b))[0];
 }
 
@@ -1481,7 +1489,12 @@ function interact() {
       break;
     }
     case 'moss':
+    case 'echoDoor':
       openSecret(target);
+      break;
+    case 'thicket':
+      if (journey.journal.weapon === 'bow') switchWeapon();
+      if (lineClear(hero, target, 10)) attack(direction(hero, target));
       break;
     case 'scent':
       startLokiTask(target);
@@ -1930,9 +1943,12 @@ function updateLoki(dt) {
   } else if (target.kind === 'scent') {
     openSecret(target, area);
   } else if (target.kind === 'scentTrail') {
-    journey.journal.discoveries.add('orchardTracks');
-    saveJournal();
-    sound.effect('secret');
+    journey.journal.discoveries.add(target.gate?.id || 'orchardTracks');
+    if (target.gate) openSecret(target.gate, area);
+    else {
+      saveJournal();
+      sound.effect('secret');
+    }
   } else if (target.kind === 'sluiceVent') {
     if (!task.returning) dog.waiting = area.sluice.relay.plate;
     sound.effect('pick');
@@ -1956,6 +1972,23 @@ function movementInput() {
     dx: touch?.dx || drag?.dx || Number(keyboard.has('right')) - Number(keyboard.has('left')),
     dy: touch?.dy || drag?.dy || Number(keyboard.has('down')) - Number(keyboard.has('up'))
   };
+}
+
+function updateEchoes() {
+  for (const secret of level.sideSecrets) {
+    if (!secret.chimes || secret.gate.open) continue;
+    let range = 62;
+    let nearest;
+    for (const [index, source] of secret.chimes.entries()) {
+      const gap = distance(hero, source);
+      if (gap >= range) continue;
+      range = gap;
+      nearest = {source, index};
+    }
+    if (!nearest || screen.time - (secret.echo?.time ?? -3) < 1.6) continue;
+    secret.echo = {...nearest, time: screen.time};
+    sound.echo(nearest.index, 1 - range / 62);
+  }
 }
 
 function update(dt) {
@@ -1997,6 +2030,7 @@ function update(dt) {
     hero[timer] = Math.max(0, hero[timer] - dt);
   }
   followRegion();
+  updateEchoes();
   updateSwing(dt);
   if (screen.mode !== 'play') return;
   updateLoki(dt);
@@ -2095,14 +2129,13 @@ function updateHud() {
   }
   if ($('#inventory').textContent !== inventory) $('#inventory').textContent = inventory;
   const target = nearby();
-  const verbs = {sign: 'Repor', runeSeal: 'Ler', windDial: 'Girar', moss: 'Examinar', dogPlate: dog.waiting ? 'Chamar Loki' : 'Fica!',
-    scent: 'Farejar', scentTrail: 'Farejar', rabbit: 'Ajudar', valve: level.sluice?.low ? 'Subir água' : 'Baixar água', latch: 'Pegar', trailStone: 'Viajar',
+  const verbs = {sign: 'Repor', runeSeal: 'Ler', windDial: 'Girar', moss: 'Examinar', echoDoor: 'Tocar pedra', thicket: 'Cortar galhos', dogPlate: dog.waiting ? 'Chamar Loki' : 'Fica!',
+    scent: 'Farejar', scentTrail: 'Farejar', rabbit: 'Ajudar', valve: !level.sluice?.unlocked ? 'Examinar' : level.sluice.low ? 'Subir água' : 'Baixar água',
+    latch: 'Pegar', trailStone: 'Viajar',
     maintenance: 'Passagem', sluiceVent: dog.waiting ? 'Chamar Loki' : 'Mandar Loki',
     mage: 'Falar', antonio: 'Falar', cell: level.cellKey ? 'Abrir cela' : 'Cela',
     marker: 'Ler', bonus: 'Abrir baú', equipment: 'Abrir baú', block: 'Empurrar', leap: 'Correr e pular', rope: 'Cortar', vent: 'Loki', dig: 'Farejar'};
-  const touch = touches.values().next().value;
-  const touchMovement = touch?.dx || touch?.dy || drag?.dx || drag?.dy;
-  $('#interact-label').textContent = canDodge() && (!target || touchMovement) ? 'Esquiva' :
+  $('#interact-label').textContent = canDodge() && !target ? 'Esquiva' :
     target ? verbs[target.kind] || 'Interagir' : 'Interagir';
   const bowEquipped = journey.journal.weapon === 'bow';
   const attackLabel = $('#attack-label');
@@ -2116,11 +2149,22 @@ function updateHud() {
   }
 }
 
+function drawScentTrail(trail, discovery) {
+  const task = dog.task?.target === trail ? dog.task : null;
+  const {tracks, tint = '#f1d48e'} = trail;
+  const revealed = journey.journal.discoveries.has(discovery) ? tracks.length : task ? task.step - task.path.length + tracks.length : 0;
+  art.pawPrint(trail, tint);
+  for (let i = 0; i < revealed; i++) art.pawPrint(tracks[i], tint);
+}
+
 function drawRegion(area, ctx, actors) {
   const {chapter} = area;
   if (area.cabin) actors.push({y: area.cabin.y - 9, draw: () => art.cabin(area.cabin, screen.time)});
   if (area.landmark) actors.push({y: area.landmark.y, draw: () => art.castleTower(area.landmark, chapter.style === 'cloister')});
-  if (!motion.matches) scenery.ripples(ctx, area.water, screen.time, Boolean(chapter.leaps));
+  if (!motion.matches) {
+    scenery.ripples(ctx, area.water, screen.time, Boolean(chapter.leaps));
+    if (chapter.style !== 'forest') scenery.atmosphere(ctx, area, screen.time);
+  }
   if (area.splash && screen.time - area.splash.start < .55) {
     art.splash(area.splash, screen.time - area.splash.start);
   }
@@ -2129,14 +2173,14 @@ function drawRegion(area, ctx, actors) {
     art.box(0, area.top * tileSize, worldWidth * tileSize, chapter.height * tileSize,
       area.boss.phase === 'recover' ? '#21193632' : '#190f3b62');
   }
-  if (chapter.style === 'forest' || chapter.style === 'grove') {
+  if (chapter.style === 'forest' && !motion.matches) {
     for (let i = 0; i < 21; i++) {
       const u = 23 + i * 197 % 432;
       const v = area.top * tileSize + 23 + i * 113 % (chapter.height * tileSize - 46);
       if (tileAt(u, v) === '.') art.firefly(u, v, screen.time, i);
     }
   }
-  if (area.barrier && !area.cleared && !area.sluice) art.brambles(area.barrier.x, area.barrier.y);
+  if (area.barrier && !area.sluice) art.brambles(area.barrier.x, area.barrier.y, area.cleared, chapter.style);
   if (area.sideOut) art.sidePassage(area.sideOut, sideExitOpen(area, journey));
   if (area.sideIn) art.sidePassage(area.sideIn, true);
   if (area.secret) art.secretDoor(area.secret);
@@ -2145,22 +2189,28 @@ function drawRegion(area, ctx, actors) {
     const open = area.maintenance.sluice.low && (area.sluice || journey.journal.discoveries.has('maintenance'));
     art.maintenanceHatch(area.maintenance, open);
   }
-  if (area.scentTrail && !area.secret.open) {
-    const {tracks} = area.scentTrail;
-    const task = dog.task?.target === area.scentTrail ? dog.task : null;
-    const revealed = journey.journal.discoveries.has('orchardTracks') ? tracks.length : task ? task.step - task.path.length + tracks.length : 0;
-    art.pawPrint(area.scentTrail, '#d9ba79');
-    for (let i = 0; i < revealed; i++) art.pawPrint(tracks[i], '#f1d48e');
+  if (area.scentTrail && !area.secret.open) drawScentTrail(area.scentTrail, 'orchardTracks');
+  for (const {gate, chest, trail, chimes, echo} of area.sideSecrets) {
+    art.secretDoor(gate);
+    if (trail && !journey.journal.collection.has(chest.id)) drawScentTrail(trail, chest.id);
+    if (chimes && !gate.open) {
+      for (const source of chimes) art.echoStone(source, source === echo?.source ? screen.time - echo.time : -1);
+    }
   }
   if (area.sluice) {
     const {valve, latch, low, unlatched, unlocked, relay} = area.sluice;
-    actors.push({y: valve.y, draw: () => art.sluice(valve.x, valve.y, low, area.sluice.transition?.time)});
+    actors.push({y: valve.y, draw: () => {
+      art.sluice(valve.x, valve.y, low, area.sluice.transition?.time);
+      art.relaySigil(valve.x, valve.y - 23, unlocked);
+    }});
     art.sluiceGate(area.barrier.x, area.barrier.y + 2, low && unlatched);
     if (!unlatched) art.key(latch.x, latch.y, screen.time);
     const occupied = dog.waiting === relay.plate;
     art.vent(relay.vent.x, relay.vent.y, !unlocked && !occupied && dog.task?.target !== relay.vent, screen.time);
     art.companionPlate(relay.plate, true, occupied, true);
+    art.relaySigil(relay.plate.x, relay.plate.y + 3, occupied || unlocked);
     art.arrowTarget({...relay.target, active: unlocked}, screen.time, !occupied);
+    art.relaySigil(relay.target.x, relay.target.y, occupied || unlocked);
   }
   if (area.rabbit && area.secret.open && (!journey.journal.collection.has('coracao') || area.rabbit.escape < 1)) {
     const {x, y, escape} = area.rabbit;
@@ -2200,8 +2250,9 @@ function drawRegion(area, ctx, actors) {
   for (const trap of area.traps) art.trap(trap, trapPhase(trap), screen.time);
   for (const dig of area.digs) art.dig(dig, screen.time);
   const {collection, bow} = journey.journal;
-  for (const chest of [area.bonus, area.bowBridge?.chest, area.sluice?.chest]) {
-    if (!chest) continue;
+  const sideChests = area.sideSecrets.filter(({gate}) => gate.open).map(({chest}) => chest);
+  for (const chest of [area.bonus, area.bowBridge?.chest, area.sluice?.chest, ...sideChests]) {
+    if (!chest || (chest === area.bonus && area.secret?.kind === 'thicket' && !area.secret.open)) continue;
     const {x, y, id} = chest;
     actors.push({y, draw: () => art.bonusChest(x, y, collection.has(id), screen.time, false)});
   }
@@ -2219,7 +2270,7 @@ function drawRegion(area, ctx, actors) {
   }
   for (const stone of area.leaps) art.leapStone(stone.x, stone.y, screen.time, direction(stone, stone.outlet));
   for (const item of area.items) {
-    if (!item.active || item.kind === 'crystal') {
+    if (!item.active || item.kind === 'crystal' || item.kind === 'rope') {
       actors.push({y: item.y, draw: () => {
         if (item.kind === 'rope') art.rope(item, distance(hero, item) <= 31);
         else {
@@ -2244,7 +2295,7 @@ function drawRegion(area, ctx, actors) {
     if (shot.arrow) art.projectile(shot, '#f5a179');
     else art.shadowSpark(shot.x, shot.y, screen.time);
   }
-  for (const arrow of area.arrows) art.projectile(arrow, '#f5dfa3');
+  for (const arrow of area.arrows) art.projectile(arrow, '#f5dfa3', 10);
   for (const spark of area.sparks) art.box(spark.x, spark.y, 2, 2, spark.color);
 }
 
@@ -2361,27 +2412,39 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   });
 }
 const attackButton = $('#attack');
+let bowPointer;
 attackButton.addEventListener('pointerdown', event => {
   if (event.button !== 0) return;
   event.preventDefault();
+  const previousShot = hero?.bowShot;
   attack();
+  if (!hero?.bowShot || hero.bowShot === previousShot) return;
+  bowPointer = {id: event.pointerId, x: event.clientX, y: event.clientY, shot: hero.bowShot};
+  if (event.isTrusted) attackButton.setPointerCapture(event.pointerId);
 });
+attackButton.addEventListener('pointermove', event => {
+  if (bowPointer?.id !== event.pointerId || hero.bowShot !== bowPointer.shot) return;
+  const dx = event.clientX - bowPointer.x;
+  const dy = event.clientY - bowPointer.y;
+  const length = Math.hypot(dx, dy);
+  if (length >= 8) bowPointer.shot.aim = {x: dx / length, y: dy / length};
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  attackButton.addEventListener(type, event => {
+    if (bowPointer?.id === event.pointerId) bowPointer = null;
+  });
+}
 attackButton.addEventListener('click', event => {
   if (event.detail === 0) attack();
 });
 const interactButton = $('#interact');
-let directTouch = false;
 interactButton.addEventListener('pointerdown', event => {
-  directTouch = event.pointerType === 'touch' || event.pointerType === 'pen';
-  if (!directTouch || event.button !== 0) return;
+  if (event.button !== 0) return;
   event.preventDefault();
-  const {dx, dy} = movementInput();
-  if ((dx || dy) && canDodge()) dodge();
-  else interact();
+  interact();
 });
 interactButton.addEventListener('click', event => {
-  if (!directTouch || event.detail === 0) interact();
-  directTouch = false;
+  if (event.detail === 0) interact();
 });
 $('#equip').addEventListener('click', switchWeapon);
 $('#pause').addEventListener('click', () => pauseGame());

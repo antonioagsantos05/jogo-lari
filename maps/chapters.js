@@ -12,7 +12,7 @@ const chapters = [
     items: [['heart', 14, 18], ['heart', 21, 15], ['heart', 19, 10], ['heart', 8, 17],
       ['heart', 6, 12], ['heart', 10, 8], ['heart', 16, 6], ['heart', 22, 4]],
     foes: [['shade', 12, 17], ['shade', 20, 12], ['shade', 6, 14], ['shade', 11, 6], ['shade', 18, 5]],
-    bonus: ['folha', 3, 19],
+    bonus: ['folha', 4, 19],
     secret: {door: [5, 19], kind: 'thicket'},
     bowBridge: {beacon: [28, 20], span: [24, 19, 4, 1], chest: ['medalhao', 28, 17]},
     trailStone: [22, 21],
@@ -20,7 +20,7 @@ const chapters = [
   },
   {
     name: 'Rio da Bruma', style: 'river', track: 3, height: 23,
-    scenery: [['moor', 7, 13], ['moor', 23, 13], ['reeds', 4, 18], ['reeds', 26, 16]],
+    scenery: [['moor', 3, 8], ['moor', 25, 11], ['reeds', 4, 18], ['reeds', 26, 16]],
     start: [19, 21], north: 10,
     paths: [[18, 15, 3, 8], [6, 15, 18, 3], [14, 13, 3, 5], [14, 6, 3, 4], [9, 5, 8, 3], [9, 0, 3, 7]],
     walls: [[3, 17, 3, 3], [25, 14, 3, 4], [3, 3, 3, 3], [22, 4, 4, 2]],
@@ -53,7 +53,7 @@ const chapters = [
   },
   {
     name: 'Jardim das Estátuas', style: 'terrace', track: 'garden', height: 22,
-    scenery: [['statue', 5, 8], ['statue', 13, 7], ['statue', 10, 19], ['blossom', 26, 5]],
+    scenery: [['statue', 5, 8], ['statue', 13, 6], ['statue', 10, 19], ['blossom', 26, 5]],
     start: [23, 20], sideExit: {out: [28, 10], in: [1, 20]},
     paths: [[22, 9, 3, 13], [7, 13, 17, 3], [17, 8, 3, 7], [23, 9, 7, 3]],
     walls: [[3, 6, 4, 4], [8, 18, 6, 2], [12, 5, 4, 2], [25, 4, 3, 3], [3, 15, 2, 2]],
@@ -95,7 +95,9 @@ const chapters = [
     start: [17, 22], sideExit: {out: [1, 11], in: [28, 21]}, clearFoes: true,
     paths: [[16, 15, 3, 8], [6, 14, 15, 3], [6, 5, 3, 11], [7, 5, 12, 3], [0, 10, 7, 3]],
     water: [[11, 9, 5, 4]],
-    walls: [[3, 4, 2, 5], [9, 17, 3, 4], [20, 8, 4, 3], [23, 15, 4, 4], [26, 5, 2, 5]],
+    walls: [[3, 4, 2, 5], [9, 17, 3, 4], [20, 8, 4, 3], [23, 15, 4, 4], [26, 5, 2, 5],
+      [22, 3, 6, 1], [22, 7, 6, 1], [22, 4, 1, 1], [22, 6, 1, 1], [27, 4, 1, 3]],
+    sideSecrets: [{door: [22, 5], chest: ['quartzo', 25, 5], chimes: [[19, 12], [21, 6]]}],
     foes: [['archer', 20, 13], ['bat', 12, 15], ['bat', 7, 10], ['archer', 12, 6]],
     bonus: ['pena', 25, 8],
     marker: [17, 20, 'Marca de Albus', 'Os morcegos voam acima do alcance da espada. Acerte as asas deles com o arco.']
@@ -138,7 +140,12 @@ const chapters = [
     start: [9, 22], north: 17,
     paths: [[8, 13, 3, 11], [9, 12, 13, 3], [20, 6, 3, 8], [16, 0, 3, 8]],
     walls: [[4, 16, 3, 3], [13, 15, 6, 3], [13, 6, 4, 3], [24, 8, 4, 3], [7, 6, 4, 4],
-      [2, 4, 5, 1], [2, 6, 5, 1], [2, 5, 1, 1]],
+      [2, 4, 5, 1], [2, 6, 5, 1], [2, 5, 1, 1], [1, 15, 4, 1], [1, 20, 4, 1],
+      [24, 16, 5, 1], [24, 21, 5, 1], [24, 17, 1, 1], [24, 19, 1, 2]],
+    sideSecrets: [
+      {door: [4, 19], chest: ['maca', 2, 18], path: [[7, 21], [6, 21], [5, 20], [5, 19]], tint: '#ffbe88'},
+      {door: [24, 18], chest: ['fita', 27, 18], path: [[20, 16], [21, 17], [22, 17], [23, 18]], tint: '#dec0fa'}
+    ],
     water: [[1, 9, 4, 4]],
     digs: [[5, 14], [24, 5]],
     pairedPlates: {loki: [5, 10], lari: [22, 9]},
@@ -162,7 +169,7 @@ const chapters = [
 
 const reunion = {
   name: 'Prisão das Sombras', style: 'prison', track: 7, height: 19,
-  scenery: [['chain', 5, 6], ['chain', 26, 6], ['chain', 6, 14], ['chain', 22, 14]],
+  scenery: [['chain', 5, 6], ['chain', 24, 6], ['chain', 6, 14], ['chain', 22, 14]],
   start: [14, 17], antonio: [14, 5], cell: [14, 8], vent: [17, 9], prisonKey: [17, 6],
   paths: [[13, 4, 3, 15], [7, 10, 15, 3]],
   walls: [[10, 3, 9, 1], [10, 4, 1, 5], [18, 4, 1, 5], [11, 8, 2, 1], [16, 8, 2, 1],
@@ -181,7 +188,10 @@ const souvenirs = {
   pinha: {sprite: 7, sheet: 'achados', name: 'Pinha favorita do Loki', detail: 'Ele escolheu esta entre vinte iguais.'},
   medalhao: {sprite: 1, name: 'Medalhão da varanda', detail: 'Antonio gravou um ramo no verso para lembrar as tardes que vocês passaram na varanda.'},
   coracao: {sprite: 0, name: 'Coração do Pomar', detail: 'O coelhinho deixou este amuleto. Ele aumenta sua vida máxima em um coração.'},
-  pluma: {sprite: 2, name: 'Pluma da Brisa', detail: 'A leveza da pluma permite esquivar de novo mais cedo.'}
+  pluma: {sprite: 2, name: 'Pluma da Brisa', detail: 'A leveza da pluma permite esquivar de novo mais cedo.'},
+  quartzo: {sprite: 0, sheet: 'rastros-e-ecos', name: 'Quartzo do eco', detail: 'Até na bolsa ele guarda o último som da caverna.'},
+  maca: {sprite: 1, sheet: 'rastros-e-ecos', name: 'Maçã do pomar', detail: 'Loki escolheu a mais vermelha para levar para casa.'},
+  fita: {sprite: 2, sheet: 'rastros-e-ecos', name: 'Fita do Loki', detail: 'O Loki reconheceu o cheiro da fita antes de ver a cor.'}
 };
 
 const equipmentItems = {

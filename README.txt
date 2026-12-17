@@ -15,12 +15,14 @@ Esc — pausar ou voltar da bolsa
 No celular, use o direcional ou arraste no cenário. A ataca e B faz a ação
 indicada na tela. Use ↻ perto do botão A para trocar de arma.
 Segure o direcional enquanto toca em A para atacar em movimento.
+Enquanto arma a flecha, ajuste a direção ou deslize o dedo no botão A para mirar.
 Toque em Ⅱ para conferir o equipamento e as lembranças encontradas.
 Na bolsa, abra o Mapa e toque nos pontos da trilha para ver os objetivos e as
 lembranças que faltam. Os pontos com ↔ mostram para onde vai o atalho e como abrir.
 No rio, toque na corda ou use B perto dela. Acerte a faixa verde três vezes.
 No celular, toque entre duas setas do direcional para andar na diagonal.
-Para esquivar, mantenha a direção pressionada e toque em B.
+O botão B executa a ação indicada, mesmo enquanto anda. Fora do alcance de
+uma interação, mantenha a direção pressionada e toque em B para rolar.
 Na correnteza, mantenha a direção rumo à rampa para correr e pular, ou use B.
 Toque três vezes para fazer dois cortes e um golpe giratório que quebra escudos.
 Albus libera a esquiva após um quiz. Depois disso, pressione Shift ou use B

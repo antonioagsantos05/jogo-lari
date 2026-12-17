@@ -5,12 +5,14 @@ const scenery = (() => {
   const ruins = new Image();
   const masonry = new Image();
   const landmarks = new Image();
+  const crossings = new Image();
   terrain.src = 'assets/scenery/terrain.webp';
   sprites.src = 'assets/scenery/props.webp';
   shrub.src = 'assets/scenery/arbusto.webp';
   ruins.src = 'assets/scenery/ruinas-musgo.webp';
   masonry.src = 'assets/scenery/pedraria-e-flecha.webp';
   landmarks.src = 'assets/scenery/marcos-das-regioes.webp';
+  crossings.src = 'assets/scenery/pontes-e-portoes.webp';
 
   const textureNames = ['grass', 'earth', 'water', 'street', 'wood', 'slate'];
   const spriteNames = ['tree', 'shrub', 'rock', 'lamp', 'table', 'books', 'pillar', 'arch'];
@@ -50,9 +52,16 @@ const scenery = (() => {
   const textureTiles = {};
 
   function listen(redraw) {
-    for (const image of [terrain, sprites, shrub, ruins, masonry, landmarks]) {
+    for (const image of [terrain, sprites, shrub, ruins, masonry, landmarks, crossings]) {
       if (!image.complete) image.addEventListener('load', redraw, {once: true});
     }
+  }
+
+  function crossingSprite(ctx, index, x, y, width, height) {
+    if (!crossings.naturalWidth) return false;
+    ctx.drawImage(crossings, index % 3 * 80, Math.floor(index / 3) * 80, 80, 80,
+      Math.round(x), Math.round(y), width, height);
+    return true;
   }
 
   function environmentSprite(ctx, index, x, y, size, sample = 48) {
@@ -180,22 +189,43 @@ const scenery = (() => {
     }
   }
 
-  function runnerDetail(ctx, tiles, style) {
+  function runnerDetail(ctx, tiles, chapter, theme) {
     for (const [row, line] of tiles.entries()) {
       for (const [col, tile] of line.entries()) {
-        if (tile !== ':') continue;
+        const seed = row * 13 + col * 7;
         const x = col * 16;
         const y = row * 16;
-        if (style === 'forest') {
-          if ((row * 3 + col * 5) % 7 === 0) {
-            fill(ctx, x + 5, y + 8, 5, 1, '#a171494d');
-            fill(ctx, x + 6, y + 7, 3, 1, '#fbd181');
-          }
-        } else if (style === 'ruins') {
-          fill(ctx, x + 7, y + 6, 2, 4, '#eed2ac64');
-          fill(ctx, x + 6, y + 7, 4, 2, '#eed2ac64');
+        if (tile === '.' && seed % 9 === 0) {
+          const offset = row % 5;
+          fill(ctx, x + 4 + offset, y + 9, 2, 1, theme.trim);
+          fill(ctx, x + 7 + offset, y + 6, 2, 2, theme.trim);
+          if (theme.texture === 'grass') fill(ctx, x + 8 + offset, y + 8, 1, 3, theme.border);
+        }
+        if (tile !== ':' || seed % 5 !== 0) continue;
+        if (theme.stone !== undefined || ['arena', 'aqueduct', 'prison'].includes(chapter.style)) {
+          fill(ctx, x + 2, y + 7, 12, 1, theme.border);
+          fill(ctx, x + 5, y + 8, 6, 1, theme.trim);
+          fill(ctx, x + 7, y + 5, 2, 5, theme.trim);
+        } else {
+          fill(ctx, x + 4, y + 9, 5, 1, theme.border);
+          fill(ctx, x + 5, y + 8, 3, 1, theme.trim);
         }
       }
+    }
+  }
+
+  function drawLandmarks(ctx, tiles, chapter, theme) {
+    if (!landmarks.naturalWidth) return;
+    for (const [name, col, row] of chapter.scenery) {
+      if (tiles[row]?.[col] !== '#' && tiles[row]?.[col] !== '~') continue;
+      const index = landmarkNames.indexOf(name);
+      const size = landmarkSizes[index];
+      const x = col * 16 + 8;
+      const y = row * 16 + 15;
+      light(ctx, x, y - 6, size + 9, theme.glow);
+      oval(ctx, x, y - 2, size * .28, 4, '#17242565');
+      ctx.drawImage(landmarks, index % 7 * 64, Math.floor(index / 7) * 64, 64, 64,
+        Math.round(x - size / 2), Math.round(y - size), size, size);
     }
   }
 
@@ -205,19 +235,28 @@ const scenery = (() => {
     for (const [row, line] of tiles.entries()) {
       for (const [col, tile] of line.entries()) {
         if (tile !== '=') continue;
-        if (line[col - 1] !== '=') fill(ctx, col * 16 + 2, row * 16, 2, 16, '#513733');
-        if (line[col + 1] !== '=') fill(ctx, col * 16 + 12, row * 16, 2, 16, '#dbac71');
+        const x = col * 16;
+        const y = row * 16;
+        for (const joint of [4, 10]) {
+          fill(ctx, x, y + joint, 16, 1, '#503533c9');
+          fill(ctx, x, y + joint + 1, 15, 1, '#efbc8463');
+          fill(ctx, x + (joint === 4 ? 4 : 11), y + joint - 1, 2, 1, '#344148');
+        }
+        for (const [neighbor, offset] of [[col - 1, 0], [col + 1, 13]]) {
+          if (line[neighbor] === '=') continue;
+          fill(ctx, x + offset, y, 3, 16, '#5a3f35');
+          fill(ctx, x + offset + 1, y, 1, 16, '#bb916a');
+          fill(ctx, x + offset, y + 7, 4, 2, '#67767d');
+        }
       }
     }
   }
 
-  function paintWater(ctx, tiles, chapter) {
+  function paintWater(ctx, tiles, chapter, theme) {
     const current = Boolean(chapter.leaps);
     const masonry = chapter.style === 'cistern' || chapter.style === 'aqueduct';
-    const deep = current ? '#133e56' : masonry ? '#234950' : '#1f5e66';
-    const shallow = current ? '#379c9b' : masonry ? '#4b8684' : '#53968a';
-    const foam = current ? '#afe8db' : masonry ? '#91c6b8' : '#b5d3a1';
-    material(ctx, mask(tiles, '~', true), deep, 'water', .58);
+    const [deep, shallow, foam] = theme.water || ['#1f5e66', '#53968a', '#b5d3a1'];
+    material(ctx, mask(tiles, '~', true), deep, 'water', current ? .48 : .42);
     for (const [row, line] of tiles.entries()) {
       for (const [col, tile] of line.entries()) {
         if (tile !== '~') continue;
@@ -261,6 +300,11 @@ const scenery = (() => {
   }
 
   function caveStone(ctx, x, y, theme, south) {
+    fill(ctx, x, y, 16, 16, theme.outer);
+    if (crossingSprite(ctx, 3, x - 1, y - 1, 18, 18)) {
+      if (south) fill(ctx, x, y + 14, 16, 2, '#221d37a0');
+      return;
+    }
     const shift = Math.floor((x + y * 3) / 16) % 4;
     const edge = south ? 12 + shift : 16;
     fill(ctx, x, y, 16, 16, theme.outer);
@@ -305,6 +349,7 @@ const scenery = (() => {
         } else {
           environmentSprite(ctx, weathered ? 2 : 1, x, y, 16, 16);
           if (north && !weathered && chapter.style !== 'cistern') environmentSprite(ctx, 5, x, y, 16, 16);
+          if (theme.wallWash) fill(ctx, x, y, 16, 16, theme.wallWash);
           if (south) fill(ctx, x, y + 14, 16, 2, '#25263daa');
           if (line[col - 1] !== '#') fill(ctx, x, y + 1, 1, 13, '#dfcbb050');
           if (line[col + 1] !== '#') fill(ctx, x + 15, y + 1, 1, 13, '#22232da0');
@@ -341,14 +386,14 @@ const scenery = (() => {
     const rows = tiles.length;
     const floor = new Path2D();
     floor.rect(0, 0, cols * 16, rows * 16);
-    const textureAmount = outdoors.has(chapter.style) ? .74 : chapter.style === 'cistern' ? .34 : .52;
+    const textureAmount = theme.texture === 'grass' ? .62 : .39;
     material(ctx, floor, theme.floor, theme.texture, textureAmount);
     const curved = outdoors.has(chapter.style);
-    const paved = theme.stone !== undefined || chapter.boss || chapter.style === 'castle' || chapter.style === 'aqueduct';
+    const paved = theme.stone !== undefined || chapter.boss || chapter.antonio || chapter.style === 'aqueduct';
     const pathTexture = paved ? 'slate' : curved ? 'earth' : null;
-    material(ctx, mask(tiles, ':', curved), theme.path, pathTexture, curved ? .88 : .28);
+    material(ctx, mask(tiles, ':', curved), theme.path, pathTexture, paved ? .22 : .55);
     drawEdges(ctx, tiles, ':', theme.border, theme.highlight);
-    runnerDetail(ctx, tiles, chapter.style);
+    runnerDetail(ctx, tiles, chapter, theme);
 
     if (chapter.style === 'cloister') {
       const grass = new Path2D();
@@ -362,21 +407,51 @@ const scenery = (() => {
       material(ctx, grass, '#4d5744', 'grass', .28);
     }
 
-    if (chapter.water) paintWater(ctx, tiles, chapter);
+    if (chapter.water) paintWater(ctx, tiles, chapter, theme);
     if (chapter.bridge || chapter.bowBridge || chapter.sluice) paintBridge(ctx, tiles);
     if (chapter.mage) seal(ctx, chapter.mage[0] * 16 + 8, chapter.mage[1] * 16 + 8, 27, '#dfbe875f');
     if (chapter.boss) seal(ctx, chapter.boss[0] * 16 + 8, chapter.boss[1] * 16 + 8, 52, '#ebac9980');
     if (chapter.antonio) seal(ctx, chapter.antonio[0] * 16 + 8, chapter.antonio[1] * 16 + 8, 25, '#f7cb9a80');
 
     paintWalls(ctx, tiles, chapter, theme);
-    if (chapter.style === 'grotto') {
-      light(ctx, 110, 125, 88, '#a779dc31');
-      light(ctx, 305, 205, 74, '#a779dc27');
+    drawLandmarks(ctx, tiles, chapter, theme);
+    for (const [x, y] of [chapter.start, ...(chapter.lanterns || []), ...[chapter.mage, chapter.antonio].filter(Boolean)]) {
+      light(ctx, x * 16 + 8, y * 16 + 6, curved ? 47 : 34, theme.glow);
     }
-    if (curved) {
-      for (const [x, y, size] of [[108, 88, 73], [309, 121, 74], [210, 254, 94], [356, 302, 62]]) {
-        light(ctx, x, y, size, '#ffd78d37');
+  }
+
+  function atmosphere(ctx, area, time) {
+    const {effect, trim} = styles[area.chapter.style];
+    if (effect === 'mist') {
+      for (const [x, y, w, h] of area.water) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x * 16, y * 16, w * 16, h * 16);
+        ctx.clip();
+        ctx.translate(x * 16, y * 16);
+        ctx.scale(2.9, .47);
+        for (let i = 0; i < 4; i++) {
+          const phase = (time * 5 + i * 53) % (w * 16 / 2.9 + 58) - 30;
+          light(ctx, phase, h * 16 * (.45 + i % 3 * .43), 30, '#c9e9e337');
+        }
+        ctx.restore();
       }
+      return;
+    }
+    const swift = effect === 'wind' || effect === 'spray';
+    const height = area.chapter.height * 16;
+    for (let i = 0; i < 18; i++) {
+      const phase = time * (swift ? 28 : 8) + i * 59;
+      const x = 16 + (phase + Math.sin(i + time) * 5) % 448;
+      const y = 26 + ((i * 81 + time * (swift ? 3 : 12)) % (height - 49));
+      const tile = area.tiles[Math.floor(y / 16)]?.[Math.floor(x / 16)];
+      if (tile === '#' || (effect === 'spray' && tile !== '~') || (effect !== 'spray' && tile === '~')) continue;
+      const shimmer = Math.sin(i + time * 2);
+      if (shimmer < -.14) continue;
+      const worldY = y + area.top * 16;
+      fill(ctx, x, worldY, swift ? 5 : 2, 1, trim);
+      if (effect === 'spark' && shimmer > .56) fill(ctx, x + 1, worldY - 1, 1, 3, trim);
+      if (effect === 'petals') fill(ctx, x + 2, worldY - 1, 1, 2, trim);
     }
   }
 
@@ -395,5 +470,5 @@ const scenery = (() => {
     }
   }
 
-  return {listen, paint, hasProps, prop, ripples, environmentSprite};
+  return {listen, paint, hasProps, prop, ripples, environmentSprite, atmosphere, crossingSprite};
 })();

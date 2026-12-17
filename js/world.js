@@ -58,6 +58,14 @@ function createJourney(checkpoint, journal, freed = false) {
       const id = area.bonus.id;
       area.secret = {...local(door), kind, id, open: journal.secrets.has(id) || journal.collection.has(id)};
     }
+    area.sideSecrets = (chapter.sideSecrets || []).map(({door, chest: [id, x, y], path, chimes, tint}) => {
+      const gate = {...local(door), id, kind: path ? 'scent' : 'echoDoor',
+        open: journal.secrets.has(id) || journal.collection.has(id)};
+      const chest = {...local([x, y]), kind: 'bonus', id};
+      if (!path) return {gate, chest, chimes: [...chimes.map(local), gate]};
+      const [patch, ...tracks] = path.map(local);
+      return {gate, chest, trail: {...patch, kind: 'scentTrail', tracks, tint, gate}};
+    });
     if (chapter.bowBridge) {
       const {beacon, span, chest} = chapter.bowBridge;
       const [id, x, y] = chest;
@@ -118,7 +126,7 @@ function createJourney(checkpoint, journal, freed = false) {
     area.solidProps = [
       area.bonus, area.equipment, area.bowBridge?.chest, area.bowBridge?.beacon, area.sluice?.chest, area.sluice?.valve,
       area.marker, area.resetStone, area.runeSeal, area.sluice?.relay.target, ...area.lanterns, ...area.targets, ...(area.braziers || []), ...area.pots,
-      ...area.windDials
+      ...area.windDials, ...area.items.filter(item => item.kind === 'rope'), ...area.sideSecrets.map(secret => secret.chest)
     ].filter(Boolean);
     if (index < checkpoint) {
       area.cleared = true;
@@ -211,6 +219,10 @@ function setSluiceTerrain(area) {
 
 function worldTile(world, x, y, solidProps = true, movingBlock = null) {
   const area = world.rows[y];
+  if (area?.chapter.bridge && !area.cleared) {
+    const [left, top, width, height] = area.chapter.bridge;
+    if (y === area.top + top + height && x >= left && x < left + width) return '#';
+  }
   if (area && y === area.barrierRow && !area.cleared && area.barrierTiles.includes(x)) return '#';
   if (area?.cell && !area.cellOpen && Math.abs(x - Math.floor(area.cell.x / tileSize)) <= 1 &&
     y === Math.floor(area.cell.y / tileSize)) return '#';
@@ -219,6 +231,7 @@ function worldTile(world, x, y, solidProps = true, movingBlock = null) {
     Math.abs(y - Math.floor(side.y / tileSize)) <= 1) return '#';
   const secret = area?.secret;
   if (secret && !secret.open && x === Math.floor(secret.x / tileSize) && y === Math.floor(secret.y / tileSize)) return '#';
+  if (area?.sideSecrets.some(({gate}) => !gate.open && x === Math.floor(gate.x / tileSize) && y === Math.floor(gate.y / tileSize))) return '#';
   if (area?.cabin) {
     const {footprint: [left, top, width, height], doorway: [doorX, doorY]} = area.chapter.cabin;
     const row = y - area.top;

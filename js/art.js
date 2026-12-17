@@ -7,6 +7,8 @@ const art = (() => {
   swordSheet.src = 'assets/scenery/lari-espada-sprites.webp';
   const rollSheet = new Image();
   rollSheet.src = 'assets/scenery/lari-esquiva-arco.webp';
+  const bowSheet = new Image();
+  bowSheet.src = 'assets/scenery/lari-arco-calibrado.webp';
   const forestFoes = new Image();
   forestFoes.src = 'assets/scenery/arqueiro-morcego.webp';
   const chestSheet = new Image();
@@ -127,6 +129,14 @@ const art = (() => {
       if (flip) ctx.scale(-1, 1);
       ctx.drawImage(swordSheet, col * 40, phase * 40, 40, 40, -20 * scale, 1 - 39 * scale, 40 * scale, 40 * scale);
       ctx.restore();
+    } else if (drawingBow && frame(bowSheet, 40, col, Number(!character.bowShot), x, renderY, flip)) {
+      if (!motion.matches && character.shotCooldown > .27 && character.shotCooldown < .34) {
+        const handX = x + facing.x * 12;
+        const handY = renderY - 11 + facing.y * 11;
+        box(handX - 2, handY, 5, 1, '#ffe5b4');
+        box(handX, handY - 2, 1, 4, '#faf3cf');
+      }
+      return;
     } else if (!frame(heroSheet, 32, col, pose, x, renderY, flip)) {
       sprite('lari', x, renderY + 1, 21, 29, flip);
     }
@@ -275,6 +285,7 @@ const art = (() => {
   }
 
   function sluiceGate(x, y, open) {
+    if (gateArt(4, x, y, 50, 41, Number(open))) return;
     if (open) {
       box(x - 12, y + 2, 24, 3, '#8e8272');
       box(x - 10, y + 2, 20, 1, '#c2a981');
@@ -323,6 +334,7 @@ const art = (() => {
   }
 
   function maintenanceHatch({x, y}, open) {
+    if (gateArt(4, x, y + 2, 24, 23, Number(open))) return;
     oval(x, y + 2, 10, 5, '#23233380');
     box(x - 9, y - 8, 18, 14, '#777978');
     box(x - 7, y - 6, 14, 10, '#242c39');
@@ -337,6 +349,33 @@ const art = (() => {
   function pawPrint({x, y}, color) {
     for (const [dx, dy] of [[-3,-3], [0,-4], [3,-3]]) box(x + dx - 1, y + dy, 2, 2, color);
     oval(x, y + 1, 3, 2, color);
+  }
+
+  function relaySigil(x, y, active) {
+    const copper = active ? '#ffe3a4' : '#d59a61';
+    box(x - 5, y - 3, 11, 7, '#49322e');
+    for (const offset of [-2, 1]) {
+      box(x - 3, y + offset, 2, 1, copper);
+      box(x - 1, y + offset + 1, 3, 1, copper);
+      box(x + 2, y + offset, 2, 1, copper);
+    }
+  }
+
+  function echoStone({x, y}, age) {
+    oval(x, y + 1, 5, 2, '#25213b');
+    silhouette(x, y, [[-4,0],[-3,-5],[0,-7],[2,-4],[4,-1],[2,1]], '#706ba2');
+    box(x, y - 6, 1, 4, '#d4c4ff');
+    if (age < 0 || age > .85) return;
+    ctx.save();
+    ctx.globalAlpha = (1 - age / .85) * .9;
+    ctx.strokeStyle = '#c9beff';
+    for (const offset of [0, 4]) {
+      const radius = 7 + offset + (motion.matches ? 0 : age * 15);
+      ctx.beginPath();
+      ctx.ellipse(x, y, radius, radius * .52, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function rabbit(x, y, escape, time) {
@@ -379,11 +418,24 @@ const art = (() => {
     }
   }
 
-  function rope({x, y, remaining}, close) {
+  function rope({x, y, remaining, active}, close) {
     oval(x, y + 1, 9, 3, '#19332777');
-    box(x - 5, y - 27, 10, 29, '#48332e');
-    box(x - 4, y - 26, 7, 26, '#845637');
-    box(x - 4, y - 26, 7, 2, '#e1a66a');
+    const intact = !active && remaining === 7;
+    if (intact && scenery.crossingSprite(ctx, 0, x - 14, y - 34, 34, 36)) {
+      if (close) box(x + 5, y - 12, 2, 2, '#fff1bc');
+      return;
+    }
+    box(x - 8, y - 29, 15, 30, '#382a2d');
+    box(x - 6, y - 28, 11, 27, '#825935');
+    for (const grain of [-5, -2, 2, 4]) box(x + grain, y - 25 + (grain & 3), 1, 21, grain < 0 ? '#ab774c' : '#50372c');
+    ctx.save();
+    const frame = new Path2D();
+    frame.rect(x - 13, y - 36, 26, 10);
+    frame.rect(x - 13, y - 4, 26, 8);
+    ctx.clip(frame);
+    scenery.crossingSprite(ctx, 0, x - 14, y - 34, 34, 36);
+    ctx.restore();
+    if (active) return;
     for (let segment = 0; segment < 3; segment++) {
       if (!(remaining & (1 << segment))) continue;
       const band = y - 9 - segment * 8;
@@ -398,7 +450,39 @@ const art = (() => {
     }
   }
 
-  function brambles(x, y) {
+  function gateArt(index, x, y, width, height, lift = 0) {
+    const left = x - width / 2;
+    const top = y - height + 3;
+    if (!lift) return scenery.crossingSprite(ctx, index, left, top, width, height);
+    const opening = new Path2D();
+    const edge = index === 5 ? .24 : .19;
+    opening.moveTo(left + width * edge, top + height * .99);
+    opening.lineTo(left + width * edge, top + height * .54);
+    opening.lineTo(left + width * .28, top + height * .33);
+    opening.lineTo(left + width * .39, top + height * .23);
+    opening.lineTo(left + width * .61, top + height * .23);
+    opening.lineTo(left + width * .72, top + height * .33);
+    opening.lineTo(left + width * (1 - edge), top + height * .54);
+    opening.lineTo(left + width * (1 - edge), top + height * .99);
+    opening.closePath();
+    const surround = new Path2D(opening);
+    surround.rect(left, top, width, height);
+    ctx.save();
+    ctx.clip(surround, 'evenodd');
+    const loaded = scenery.crossingSprite(ctx, index, left, top, width, height);
+    ctx.restore();
+    if (loaded && lift < 1) {
+      ctx.save();
+      ctx.clip(opening);
+      scenery.crossingSprite(ctx, index, left, top - lift * height * .8, width, height);
+      ctx.restore();
+    }
+    return loaded;
+  }
+
+  function brambles(x, y, open, style) {
+    const gate = ['forest', 'grove', 'cloister', 'terrace'].includes(style) ? 5 : style === 'cistern' ? 4 : 2;
+    if (gateArt(gate, x, y + 2, 52, 36, Number(open)) || open) return;
     oval(x, y + 3, 25, 7, '#1a242cb3');
     for (let i = -20; i <= 20; i += 8) {
       silhouette(x + i, y, [[-6,1],[-4,-7],[-7,-12],[-1,-10],[1,-16],[3,-9],[7,-12],[6,0]], '#3e3144');
@@ -408,6 +492,10 @@ const art = (() => {
   }
 
   function sidePassage({x, y, heading}, open) {
+    if (gateArt(2, x - heading * 2, y + 14, 27, 47, Number(open))) {
+      if (open) box(x - heading * 4, y - 3, 2, 3, '#d7c88d');
+      return;
+    }
     for (const dy of [-19, 19]) {
       box(x - 6, y + dy - 6, 12, 9, '#353849');
       box(x - 5, y + dy - 6, 10, 2, '#b8a382');
@@ -430,6 +518,17 @@ const art = (() => {
   }
 
   function secretDoor({x, y, open, kind}) {
+    if (kind === 'echoDoor') {
+      if (open) {
+        box(x - 7, y + 3, 14, 2, '#80758f');
+        box(x - 7, y + 5, 14, 2, '#463953');
+      } else {
+        scenery.crossingSprite(ctx, 3, x - 10, y - 16, 20, 22);
+        echoStone({x, y: y - 3}, -1);
+      }
+      return;
+    }
+    if (kind !== 'scent' && gateArt(kind === 'thicket' ? 5 : 2, x, y, 22, 23, Number(open))) return;
     if (open) {
       box(x - 7, y + 3, 14, 3, '#7a644b');
       box(x - 6, y + 3, 12, 1, '#c1a86b');
@@ -495,6 +594,7 @@ const art = (() => {
 
   function raisedBridge(x, y) {
     oval(x, y + 4, 22, 5, '#17333385');
+    if (scenery.crossingSprite(ctx, 1, x - 26, y - 34, 52, 39)) return;
     box(x - 20, y - 19, 40, 22, '#423333');
     for (let i = 0; i < 5; i++) {
       box(x - 17, y - 18 + i * 4, 34, 3, i % 2 ? '#ab7650' : '#ca945d');
@@ -528,6 +628,7 @@ const art = (() => {
   }
 
   function cell(x, y, lift) {
+    if (gateArt(2, x, y + 3, 58, 48, lift)) return;
     box(x - 25, y + 1, 50, 6, '#242337');
     box(x - 21, y + 2, 42, 2, '#81838c');
     const rise = Math.round(lift * 23);
@@ -699,10 +800,10 @@ const art = (() => {
     ctx.restore();
   }
 
-  function projectile(arrow, color) {
+  function projectile(arrow, color, height = 6) {
     const angle = Math.atan2(arrow.vy, arrow.vx);
     ctx.save();
-    ctx.translate(arrow.x, arrow.y - 6);
+    ctx.translate(arrow.x, arrow.y - height);
     ctx.rotate(angle);
     if (scenery.environmentSprite(ctx, 4, -19, -19, 38)) {
       box(-15, 0, 5, 1, color + '90');
@@ -989,5 +1090,5 @@ const art = (() => {
     brambles, raisedBridge, bonusChest, cell, vent, key, arrowTarget, dig, trap, plate, block, leapStone,
     projectile, foe, boss, sword, sign, sidePassage, secretDoor, runeGlyph, runeStone, companionPlate,
     brazier, sluice, sluiceGate, trailStone, rabbit, pot, shadowSpark, windDial, bossHeart, cabin, splash,
-    castleTower, maintenanceHatch, pawPrint};
+    castleTower, maintenanceHatch, pawPrint, relaySigil, echoStone};
 })();
